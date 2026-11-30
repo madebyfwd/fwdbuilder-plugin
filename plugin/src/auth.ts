@@ -8,9 +8,11 @@ import { fwdHome, log } from "./state.ts";
 // connection.json holds the hook path's own state: the back-off after a failed post, a refused token, and the day
 // "not connected" was last logged. Neither file ever reaches the server, and the token never reaches the log.
 
-export const DEFAULT_API_URL = "https://fwdbuilder.com";
+export const DEFAULT_API_URL = "https://app.fwdbuilder.com";
 export const LOCAL_API_URL = "http://localhost:3100";
 const DEFAULT_HOST = new URL(DEFAULT_API_URL).hostname;
+/** fwdbuilder's own addresses: the app, and the public site where plugins before 0.8.2 connected (D-027). */
+const FWDBUILDER_HOSTS = [DEFAULT_HOST, "fwdbuilder.com"];
 /** After a failed or timed-out post, the hook path skips posts for this long. */
 export const BACKOFF_MS = 60_000;
 
@@ -187,7 +189,7 @@ const allowedHosts = () =>
   (process.env.FWDBUILDER_ALLOW_HOST ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
 
 /**
- * Whether the plugin may post to `url`: loopback (http or https), else https to the default host or one named in
+ * Whether the plugin may post to `url`: loopback (http or https), else https to fwdbuilder's own hosts or one named in
  * FWDBUILDER_ALLOW_HOST (comma-separated host names). Plain http to anything else is always refused.
  */
 export function checkApiUrl(url: string): { ok: true; base: string } | { ok: false; detail: string } {
@@ -203,7 +205,7 @@ export function checkApiUrl(url: string): { ok: true; base: string } | { ok: fal
   if (isLoopbackHost(u.hostname)) return { ok: true, base };
   if (u.protocol !== "https:") return { ok: false, detail: `plain http to ${u.hostname} (only this Mac may use http)` };
   const host = u.hostname.toLowerCase();
-  if (host === DEFAULT_HOST || allowedHosts().includes(host)) return { ok: true, base };
+  if (FWDBUILDER_HOSTS.includes(host) || allowedHosts().includes(host)) return { ok: true, base };
   return { ok: false, detail: `${host} isn't ${DEFAULT_HOST} (name it in FWDBUILDER_ALLOW_HOST to allow it)` };
 }
 

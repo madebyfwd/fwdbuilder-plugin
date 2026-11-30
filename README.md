@@ -25,7 +25,7 @@ In Claude Code, run:
 /fwdbuilder:connect
 ```
 
-It opens fwdbuilder.com in your browser. Check that the page shows this Mac's name, then click Approve. Your sessions start showing up in your space.
+It opens app.fwdbuilder.com in your browser. Check that the page shows this Mac's name, then click Approve. Your sessions start showing up in your space.
 
 ## Update
 

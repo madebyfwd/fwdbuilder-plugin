@@ -53,7 +53,7 @@ export function parseConnectArgs(args: string[]): { ok: true; url: string | unde
     if (a === "--local") local = true;
     else if (a === "--url") {
       url = args[++i];
-      if (!url || url.startsWith("--")) return { ok: false, error: "--url needs an address, e.g. --url https://fwdbuilder.com" };
+      if (!url || url.startsWith("--")) return { ok: false, error: "--url needs an address, e.g. --url https://app.fwdbuilder.com" };
     } else return { ok: false, error: `Unknown option ${a}. Use --url <address> or --local.` };
   }
   return { ok: true, url, local };
