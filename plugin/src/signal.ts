@@ -2,6 +2,7 @@ import type { Placement, SessionSignal, SignalStatus } from "./contract.ts";
 import { gitBranch, gitPlacement } from "./claude-code/git.ts";
 import { isSessionId, isTranscriptPathForSignal } from "./claude-code/paths.ts";
 import { remoteSessionId } from "./claude-code/remote.ts";
+import { sessionName } from "./claude-code/name.ts";
 import { ApiUnavailable, createApi } from "./api.ts";
 import { cleanupStatusFiles, log, readLastStatus, rememberRepo, writeLastStatus } from "./state.ts";
 import { scrub } from "./scrub.ts";
@@ -17,6 +18,11 @@ const STATUS: Record<string, SignalStatus> = {
   SessionEnd: "ended",
 };
 const MARKER = /^fwdbuilder item: ([0-9a-f-]{36})\s*$/m;
+/** A line that is only a tag, such as the `<pasted_content id="…">` wrapped around pasted text: it says nothing. */
+const TAG_ONLY = /^<\/?[A-Za-z][\w-]*(\s[^>]*)?>$/;
+/** Same cap as workingOn: a short label, never prompt text. */
+const LABEL_MAX = 80;
+const label = (s: string): string => stripHomePaths(scrub(s)).slice(0, LABEL_MAX);
 /** Hooks have 5 s in all; each git call on the hook path gets 1 s. */
 export const HOOK_GIT_TIMEOUT_MS = 1000;
 
@@ -28,6 +34,7 @@ export function signalFromHook(
   now: () => Date = () => new Date(),
   firstPrompt = true,
   remoteOf: (transcriptPath: string) => string | null = remoteSessionId,
+  nameOf: (transcriptPath: string) => string | null = sessionName,
 ): SessionSignal | null {
   if (!input || typeof input !== "object") return null;
   const i = input as Record<string, unknown>;
@@ -44,10 +51,11 @@ export function signalFromHook(
   if (event === "UserPromptSubmit" && typeof i.prompt === "string") {
     linkItemId = [...i.prompt.matchAll(new RegExp(MARKER.source, "gm"))].at(-1)?.[1] ?? null;
     // Only the session's first prompt says what it is about; later prompts are not sent.
-    const line = firstPrompt ? i.prompt.split("\n").map((l) => l.trim()).find((l) => l && !MARKER.test(l)) : undefined;
-    workingOn = line ? stripHomePaths(scrub(line)).slice(0, 80) : null;
+    const line = firstPrompt ? i.prompt.split("\n").map((l) => l.trim()).find((l) => l && !MARKER.test(l) && !TAG_ONLY.test(l)) : undefined;
+    workingOn = line ? label(line) : null;
   }
   const branch = branchOf(cwd);
+  const name = nameOf(i.transcript_path);
   return {
     externalId: i.session_id,
     status,
@@ -59,6 +67,7 @@ export function signalFromHook(
     linkItemId,
     pluginVersion: pluginVersion(),
     remoteSessionId: remoteOf(i.transcript_path),
+    name: name ? label(name) || null : null,
   };
 }
 

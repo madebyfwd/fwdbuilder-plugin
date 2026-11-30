@@ -14,6 +14,8 @@ export type SessionSignal = {
   pluginVersion: string | null; // the plugin's own version, so the app can say when an update is out
   /** The claude.ai id (`session_…`) while the session runs with Remote Control, for an Open link; plugins before 0.7.4 don't send it. */
   remoteSessionId?: string | null;
+  /** The name the person gave the session in Claude Code, scrubbed and capped at 80; null when it has none. Older plugins don't send it. */
+  name?: string | null;
 };
 
 export type SignalResponse = { sessionId: string; appId: string | null; linked: boolean };

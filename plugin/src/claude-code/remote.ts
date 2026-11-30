@@ -5,9 +5,9 @@ const SESSION = /^session_[A-Za-z0-9]{8,64}$/;
 /** Claude Code writes `{"type":"bridge-session",…,"bridgeSessionId":"cse_01Cj…"}` into the transcript while Remote Control is on. */
 const BRIDGE = /"type":"bridge-session"[^\n]*?"bridgeSessionId":"cse_([A-Za-z0-9]{8,64})"/g;
 /** Only the transcript's tail is read on the hook path: bridge entries repeat often, and transcripts reach many MB. */
-const TAIL_BYTES = 256 * 1024;
+export const TAIL_BYTES = 256 * 1024;
 
-function tail(file: string, bytes: number): string {
+export function tail(file: string, bytes: number): string {
   const fd = openSync(file, "r");
   try {
     const size = fstatSync(fd).size;
