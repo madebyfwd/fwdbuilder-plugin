@@ -1,0 +1,213 @@
+/** Where a session ran, as the plugin reports it. Metadata only, never transcript text. */
+export type Placement = { cwd: string; repoRoot: string | null; remote: string | null };
+
+export type SignalStatus = "running" | "waiting" | "idle" | "ended";
+export type SessionSignal = {
+  externalId: string;
+  status: SignalStatus;
+  at: string; // ISO
+  placement: Placement;
+  branch: string | null;
+  transcriptRef: string;
+  workingOn: string | null; // first prompt line, already scrubbed and capped (first signal only)
+  linkItemId: string | null; // from the "fwdbuilder item: <id>" marker
+  pluginVersion: string | null; // the plugin's own version, so the app can say when an update is out
+  /** The claude.ai id (`session_…`) while the session runs with Remote Control, for an Open link; plugins before 0.7.4 don't send it. */
+  remoteSessionId?: string | null;
+};
+
+export type SignalResponse = { sessionId: string; appId: string | null; linked: boolean };
+
+export type ContextResponse = {
+  appId: string | null;
+  appName: string | null;
+  openItems: { id: string; title: string }[]; // max 60, newest first
+  openQuestions: { id: string; text: string }[]; // max 30
+  findings: { id: string; topic: string; summary: string }[]; // max 40, current, not competitor notes
+  competitors: { name: string; domain: string }[]; // max 30, not "not_for_us"; servers before this send none
+};
+
+/** Research page group (D-018). */
+export type FindingKind = "market" | "technical";
+
+export type FindingRecord = {
+  // The plugin always sends one from prompt v4; plugins before it send none, stored as null.
+  kind: FindingKind | null;
+  topic: string;
+  summary: string;
+  details: string;
+  sources: string[];
+  quote: string;
+  replacesId: string | null; // a current finding this one replaces
+  informsQuestionIds: string[]; // open questions it informs
+  competitor: string | null; // competitor name when the finding is about one
+};
+
+/** A brand decision from a session (slice 3 step 3). `value`: `#rrggbb`, a font name, an http(s) URL, or a repo path (a `data:` image URL once attachBrandFile has read the file). */
+export type DesignKind = "logo" | "colour" | "font" | "board";
+export type DesignRecord = { kind: DesignKind; label: string; value: string; repoPath: string | null; quote: string };
+
+export type ExtractedRecords = {
+  items: { title: string; reason: string; quote: string }[];
+  questions: { text: string; quote: string }[];
+  decisions: { text: string; why: string; optionsConsidered: string | null; quote: string }[];
+  // The quote that proved a close or answer stays on the machine; only a decision keeps its quote.
+  closedItems: { id: string }[];
+  answeredQuestions: {
+    id: string;
+    answer: string;
+    decision: { text: string; why: string; quote: string } | null;
+  }[];
+  workingOnItemIds: string[];
+  findings: FindingRecord[];
+  design: DesignRecord[]; // plugins before 0.7.0 send none
+};
+
+export type IngestPayload = {
+  session: {
+    externalId: string;
+    agent: "claude-code";
+    where: "local";
+    branch: string | null;
+    worktreePath: string | null;
+    pluginVersion: string | null;
+    transcriptRef: string;
+    startedAt: string;
+    lastActivityAt: string;
+    status: "idle" | "ended";
+  };
+  placement: Placement;
+  extraction: {
+    fromLine: number;
+    toLine: number;
+    model: string;
+    promptVersion: string;
+    ranAt: string;
+    dropped: number;
+  };
+  records: ExtractedRecords;
+};
+
+export type IngestResponse = {
+  sessionId: string;
+  appId: string | null;
+  created: { items: number; questions: number; decisions: number; findings: number };
+  merged: number;
+  closed: number;
+  answered: number;
+};
+
+export type RepoContextResponse = {
+  codeLinkId: string | null;
+  appName: string | null;
+  shippingOverride: string | null;
+  days: { day: string; shas: string }[]; // what the server already has
+  openItems: { id: string; title: string }[]; // max 60
+};
+
+export type RepoSyncPayload = {
+  placement: Placement;
+  remote: string | null;
+  shippingBranch: string;
+  localOnly: boolean;
+  unpushed: number;
+  /** `subject`: the tip commit's subject, scrubbed and capped at 200 chars; plugins before 0.3.1 leave it out. */
+  branches: { name: string; pushed: boolean; lastCommitAt: string; ahead: number; subject: string | null }[];
+  days: {
+    day: string;
+    shas: string;
+    commitCount: number;
+    subjects: string[];
+    lines: string[];
+    closedItemIds: string[];
+  }[];
+  fetchedAt: string | null;
+};
+
+export type RepoSyncResponse = { stored: boolean; days: number; closed: number };
+
+/** What the Mac needs to write an app's Update (Haiku runs on the Mac, D-006). */
+export type UpdateInputResponse =
+  | { due: false }
+  | { due: true; appId: string; appName: string; goal: string | null; shipped: string[]; workingOn: string[]; questions: string[] };
+
+export type UpdatePayload = { appId: string; text: string; at: string }; // at: ISO
+
+/** What a new session is told the app's knowledge holds (names only). null: Unsorted or unknown repo. */
+export type KnowledgeToc = {
+  appName: string; topics: { topic: string; old: boolean }[]; moreTopics: number;
+  competitors: number; brand: boolean; decisions: number;
+} | null;
+export type KnowledgeKind = "research" | "competitors" | "design" | "decisions";
+export type KnowledgeDetails = { appName: string; kind: KnowledgeKind; markdown: string } | null;
+
+/** The six parts of a competitor's write-up (D-022). Factual: what, audience, pricing, strength. Judgement: threat, positioning. */
+export type PartName = "what" | "audience" | "pricing" | "strength" | "threat" | "positioning";
+export type FactualPart = "what" | "audience" | "pricing" | "strength";
+export type ThreatLevel = "high" | "medium" | "low";
+/** Write-up parts as Haiku sends them: text up to 300 characters; `level` for threat only. */
+export type PartsOut = Partial<Record<PartName, { text: string; sourceUrl: string | null; level?: ThreatLevel }>>;
+
+/** Competitor work for the Mac's worker (Haiku runs on the Mac, D-006). */
+export type KnowledgeWork = {
+  // Status draft, at most 3. `description`: the app's own, for threat and positioning (null: write factual parts only).
+  drafts: { competitorId: string; appName: string; url: string; description: string | null }[];
+  // One due app (checked over 7 days ago or never), oldest first; only tracked competitors, factual parts only.
+  refresh: { appId: string; appName: string; competitors: { id: string; name: string; domain: string; watchUrls: string[];
+    parts: Partial<Record<FactualPart, string>> }[] } | null;
+  // Asked for on the page; at most one of each per run, oldest request first.
+  // `folders`: the app's linked repo folders, most recently scanned first, at most 5; the worker uses the first on this Mac.
+  descriptionDrafts: { appId: string; appName: string; folders: string[] }[];
+  // Read the brand from the code (D-023), same folders rule. Servers before it send none.
+  brandDrafts: { appId: string; appName: string; folders: string[] }[];
+  finds: { appId: string; appName: string; description: string; skip: { name: string; domain: string }[] }[];
+  positioning: { appId: string; appName: string; description: string;
+    competitors: { id: string; name: string; domain: string; what: string | null }[] }[];
+};
+export type KnowledgeResults = {
+  drafts: { competitorId: string; name: string; watchUrls: string[]; parts: PartsOut }[];
+  // Offered drafts Haiku couldn't write (at most 3); the server offers them again after a day.
+  failedDrafts: string[];
+  refresh: { appId: string; changes: { competitorId: string; part: FactualPart | null; text: string; sourceUrl: string }[] } | null;
+  // null = failed; the request is cleared either way.
+  descriptions: { appId: string; text: string | null }[];
+  // Proposed brand records (logos as data URLs), waiting for a person to accept. null = failed; the request clears either way.
+  brandDrafts: { appId: string; assets: DesignRecord[] | null }[];
+  finds: { appId: string; competitors: { name: string; url: string; parts: PartsOut }[] | null }[];
+  positioning: { appId: string; changes: { competitorId: string; part: "threat" | "positioning"; text: string; level?: ThreatLevel }[] | null }[];
+};
+/** What the server kept: drafts saved, changes waiting to be accepted, descriptions drafted and suggestions a find stored. */
+export type KnowledgeResultsResponse = { drafts: number; changes: number; descriptions: number; suggested: number; brandProposals?: number };
+
+/** The person's GitHub login, from `gh` (sent at most once a day; used only when they haven't set one). */
+export type GithubHintPayload = { login: string };
+/** Asking for one part of the app's knowledge (the knowledge skill). */
+export type KnowledgeDetailsPayload = { placement: Placement; kind: KnowledgeKind; topic: string | null };
+/** /fwdbuilder:connect: the Mac's name for the approval page, then the code and poll secret until it is approved. */
+export type ConnectStartPayload = { macName: string };
+export type ConnectPollPayload = { code: string; pollSecret: string };
+/** A post with nothing in its body. */
+export type EmptyPayload = Record<string, never>;
+
+/**
+ * Every body the plugin posts, by route: the only shapes api.ts and connect.ts can send. The web app's What-we-send page
+ * lists each field here with its cap, and a test fails when a field is missing from it.
+ */
+export type SentBodies = {
+  "/api/plugin/connect/start": ConnectStartPayload;
+  "/api/plugin/connect/poll": ConnectPollPayload;
+  "/api/sessions/signal": SessionSignal;
+  "/api/context": Placement;
+  "/api/ingest": IngestPayload;
+  "/api/extracted/reset": EmptyPayload;
+  "/api/repos/context": Placement;
+  "/api/repos/sync": RepoSyncPayload;
+  "/api/apps/update-input": Placement;
+  "/api/apps/update": UpdatePayload;
+  "/api/profile/github-hint": GithubHintPayload;
+  "/api/knowledge/toc": Placement;
+  "/api/knowledge/details": KnowledgeDetailsPayload;
+  "/api/knowledge/work": EmptyPayload;
+  "/api/knowledge/results": KnowledgeResults;
+};
+export type SentRoute = keyof SentBodies;

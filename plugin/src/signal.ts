@@ -1,0 +1,89 @@
+import type { Placement, SessionSignal, SignalStatus } from "./contract.ts";
+import { gitBranch, gitPlacement } from "./claude-code/git.ts";
+import { isSessionId, isTranscriptPathForSignal } from "./claude-code/paths.ts";
+import { remoteSessionId } from "./claude-code/remote.ts";
+import { ApiUnavailable, createApi } from "./api.ts";
+import { cleanupStatusFiles, log, readLastStatus, rememberRepo, writeLastStatus } from "./state.ts";
+import { scrub } from "./scrub.ts";
+import { stripHomePaths } from "./paths.ts";
+import { pluginVersion } from "./version.ts";
+
+const STATUS: Record<string, SignalStatus> = {
+  SessionStart: "idle",
+  UserPromptSubmit: "running",
+  Notification: "waiting", // idle_prompt is handled below
+  PostToolUse: "running", // a tool ran, so any permission prompt was answered; sent only when the last status was not running
+  Stop: "idle",
+  SessionEnd: "ended",
+};
+const MARKER = /^fwdbuilder item: ([0-9a-f-]{36})\s*$/m;
+/** Hooks have 5 s in all; each git call on the hook path gets 1 s. */
+export const HOOK_GIT_TIMEOUT_MS = 1000;
+
+/** Turns a Claude Code hook payload into a status signal, or null when it is not one we send. */
+export function signalFromHook(
+  input: unknown,
+  placementOf: (cwd: string) => Placement = (cwd) => gitPlacement(cwd, HOOK_GIT_TIMEOUT_MS),
+  branchOf: (cwd: string) => string | null = (cwd) => gitBranch(cwd, HOOK_GIT_TIMEOUT_MS),
+  now: () => Date = () => new Date(),
+  firstPrompt = true,
+  remoteOf: (transcriptPath: string) => string | null = remoteSessionId,
+): SessionSignal | null {
+  if (!input || typeof input !== "object") return null;
+  const i = input as Record<string, unknown>;
+  const event = typeof i.hook_event_name === "string" ? i.hook_event_name : "";
+  let status = Object.hasOwn(STATUS, event) ? STATUS[event] : undefined;
+  if (event === "Notification" && i.notification_type === "idle_prompt") status = "idle";
+  if (!status) return null;
+  if (!isSessionId(i.session_id)) return null;
+  if (typeof i.transcript_path !== "string" || !isTranscriptPathForSignal(i.transcript_path)) return null;
+  const cwd = typeof i.cwd === "string" ? i.cwd : "";
+
+  let workingOn: string | null = null;
+  let linkItemId: string | null = null;
+  if (event === "UserPromptSubmit" && typeof i.prompt === "string") {
+    linkItemId = [...i.prompt.matchAll(new RegExp(MARKER.source, "gm"))].at(-1)?.[1] ?? null;
+    // Only the session's first prompt says what it is about; later prompts are not sent.
+    const line = firstPrompt ? i.prompt.split("\n").map((l) => l.trim()).find((l) => l && !MARKER.test(l)) : undefined;
+    workingOn = line ? stripHomePaths(scrub(line)).slice(0, 80) : null;
+  }
+  const branch = branchOf(cwd);
+  return {
+    externalId: i.session_id,
+    status,
+    at: now().toISOString(),
+    placement: placementOf(cwd),
+    branch: branch == null ? null : stripHomePaths(scrub(branch)),
+    transcriptRef: i.transcript_path,
+    workingOn,
+    linkItemId,
+    pluginVersion: pluginVersion(),
+    remoteSessionId: remoteOf(i.transcript_path),
+  };
+}
+
+/**
+ * Builds the signal for a hook payload, remembers its repo and posts it, then records what was sent in the session's
+ * status file. PostToolUse posts only when the last status sent was not running, and does no git call otherwise.
+ * Failures are logged, never thrown.
+ */
+export async function sendSignal(input: unknown, source: string): Promise<void> {
+  try {
+    const i = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+    const sessionId = isSessionId(i.session_id) ? i.session_id : null;
+    const last = sessionId ? readLastStatus(sessionId) : null;
+    if (i.hook_event_name === "PostToolUse" && last?.status === "running") return;
+    // Once per session: status files of sessions not seen for 7 days go.
+    if (i.hook_event_name === "SessionStart") cleanupStatusFiles();
+    const isPrompt = i.hook_event_name === "UserPromptSubmit";
+    const signal = signalFromHook(input, undefined, undefined, undefined, !last?.prompted);
+    if (!signal) return;
+    rememberRepo(signal.placement);
+    await createApi().signal(signal);
+    writeLastStatus(signal.externalId, { status: signal.status, at: signal.at, prompted: !!last?.prompted || isPrompt });
+  } catch (e) {
+    // Not sent on purpose (not connected, a refused token, the back-off): already logged where it applies.
+    if (e instanceof ApiUnavailable) return;
+    log(`${source}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}

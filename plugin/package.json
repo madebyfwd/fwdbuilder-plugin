@@ -1,0 +1,10 @@
+{
+  "name": "@fwdbuilder/plugin",
+  "version": "0.8.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./contract": "./src/contract.ts",
+    "./cap": "./src/cap.ts"
+  }
+}

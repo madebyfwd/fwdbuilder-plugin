@@ -1,0 +1,11 @@
+{
+  "name": "fwdbuilder",
+  "owner": { "name": "madebyfwd" },
+  "plugins": [
+    {
+      "name": "fwdbuilder",
+      "description": "Captures what's next, questions and decisions from Claude Code sessions into fwdbuilder",
+      "source": "./plugin"
+    }
+  ]
+}

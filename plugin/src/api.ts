@@ -1,0 +1,129 @@
+import type { ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload } from "./contract.ts";
+import { isSpaceFullReply } from "./cap.ts";
+import { recordSent } from "./sent-log.ts";
+import { postBlock, recordFailedPost, recordRefusedToken, resolveApi, type Blocked } from "./auth.ts";
+
+export type FwdApi = {
+  context(p: Placement): Promise<ContextResponse>;
+  ingest(p: IngestPayload): Promise<IngestResponse>;
+  resetExtracted(): Promise<void>;
+  repoContext(p: Placement): Promise<RepoContextResponse>;
+  repoSync(p: RepoSyncPayload): Promise<RepoSyncResponse>;
+  updateInput(p: Placement): Promise<UpdateInputResponse>;
+  saveUpdate(p: UpdatePayload): Promise<void>;
+  signal(s: SessionSignal, timeoutMs?: number): Promise<void>;
+  /** Tells fwdbuilder the person's GitHub login (used only when they haven't set one). */
+  githubHint(login: string, timeoutMs?: number): Promise<void>;
+  /** Names what the app's knowledge holds; null for Unsorted. Capped at 1,500 ms by default (session start). */
+  knowledgeToc(p: Placement, timeoutMs?: number): Promise<KnowledgeToc>;
+  knowledgeDetails(p: Placement, kind: KnowledgeKind, topic: string | null, timeoutMs?: number): Promise<KnowledgeDetails>;
+  /** Competitor profiles to draft, at most one app to refresh, and at most one requested description draft, find and positioning. */
+  knowledgeWork(timeoutMs?: number): Promise<KnowledgeWork>;
+  /** Sends what Haiku found; the server checks every link and keeps changes waiting for a person. */
+  knowledgeResults(r: KnowledgeResults, timeoutMs?: number): Promise<KnowledgeResultsResponse>;
+};
+
+/** A refused or failed POST, with its HTTP status and reply body. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly body: string;
+  constructor(path: string, status: number, text: string) {
+    super(`POST ${path} failed: ${status} ${text}`);
+    this.status = status;
+    this.body = text;
+  }
+}
+
+/** A 409 that says the space is full (its `cap` field, or the cap message), as opposed to any other conflict. */
+export function isSpaceFull(e: unknown): boolean {
+  return e instanceof ApiError && isSpaceFullReply(e.status, e.body);
+}
+
+const UNAVAILABLE: Record<Blocked, string> = {
+  "not-connected": "This Mac isn't connected to fwdbuilder. Run /fwdbuilder:connect first.",
+  "refused-host": "The fwdbuilder address isn't allowed",
+  unauthorized: "fwdbuilder refused this Mac's token. Run /fwdbuilder:connect to connect again.",
+  backoff: "fwdbuilder didn't answer a moment ago; posts resume in about a minute.",
+};
+
+/** A post that wasn't sent: not connected, an address the host rules refuse, a refused token, or the back-off. */
+export class ApiUnavailable extends Error {
+  readonly reason: Blocked;
+  constructor(reason: Blocked, detail?: string) {
+    super(reason === "refused-host" && detail ? `${UNAVAILABLE[reason]}: ${detail}.` : UNAVAILABLE[reason]);
+    this.reason = reason;
+  }
+}
+
+export type ApiOptions = {
+  /** False for commands a person runs (backfill, sync): they post even during the hook path's back-off. Default true. */
+  honorBackoff?: boolean;
+};
+
+/** Statuses that mean the server is down or busy: back off. Others (400, 404, 409) are about the request. */
+const serverTrouble = (status: number) => status >= 500 || status === 429;
+
+/**
+ * The API client. The address and token are looked up on every post (`baseUrl` replaces FWDBUILDER_API_URL, for
+ * tests): see resolveApi for the order and the host rules. A post that can't go throws ApiUnavailable without
+ * touching the network.
+ */
+export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
+  const honorBackoff = opts.honorBackoff ?? true;
+  /** The one place a body leaves for fwdbuilder (besides connect): only the shapes in SentBodies, each kept in the sent log. */
+  async function post<R extends SentRoute>(path: R, body: SentBodies[R], timeoutMs = 30_000): Promise<unknown> {
+    const target = resolveApi(baseUrl);
+    const blocked = postBlock(target, honorBackoff);
+    if (blocked || !target.ok) throw new ApiUnavailable(blocked ?? "not-connected", target.ok ? undefined : target.detail);
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (target.token) headers.Authorization = `Bearer ${target.token}`;
+    let res: Response;
+    let text: string;
+    // The body as sent (never the reply), with the token left out: ~/.fwdbuilder/sent, for /fwdbuilder:sent.
+    recordSent(path, body ?? {}, [target.token]);
+    try {
+      res = await fetch(`${target.base}${path}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body ?? {}),
+        signal: AbortSignal.timeout(timeoutMs),
+        // A redirect could carry the token to another host: never follow one.
+        redirect: "error",
+      });
+      text = await res.text();
+    } catch (e) {
+      recordFailedPost();
+      throw e;
+    }
+    if (!res.ok) {
+      if (res.status === 401 && target.token) recordRefusedToken(target.base, target.token);
+      else if (serverTrouble(res.status) || res.status === 401) recordFailedPost();
+      throw new ApiError(path, res.status, text);
+    }
+    return text ? JSON.parse(text) : undefined;
+  }
+  return {
+    context: (p) => post("/api/context", p) as Promise<ContextResponse>,
+    repoContext: (p) => post("/api/repos/context", p) as Promise<RepoContextResponse>,
+    repoSync: (p) => post("/api/repos/sync", p) as Promise<RepoSyncResponse>,
+    updateInput: (p) => post("/api/apps/update-input", p) as Promise<UpdateInputResponse>,
+    saveUpdate: async (p) => {
+      await post("/api/apps/update", p);
+    },
+    ingest: (p) => post("/api/ingest", p) as Promise<IngestResponse>,
+    signal: async (s, timeoutMs = 1500) => {
+      await post("/api/sessions/signal", s, timeoutMs);
+    },
+    githubHint: async (login, timeoutMs = 5_000) => {
+      await post("/api/profile/github-hint", { login }, timeoutMs);
+    },
+    knowledgeToc: (p, timeoutMs = 1500) => post("/api/knowledge/toc", p, timeoutMs) as Promise<KnowledgeToc>,
+    knowledgeDetails: (p, kind, topic, timeoutMs = 5_000) =>
+      post("/api/knowledge/details", { placement: p, kind, topic }, timeoutMs) as Promise<KnowledgeDetails>,
+    knowledgeWork: (timeoutMs = 5_000) => post("/api/knowledge/work", {}, timeoutMs) as Promise<KnowledgeWork>,
+    knowledgeResults: (r, timeoutMs = 30_000) => post("/api/knowledge/results", r, timeoutMs) as Promise<KnowledgeResultsResponse>,
+    resetExtracted: async () => {
+      await post("/api/extracted/reset", {});
+    },
+  };
+}

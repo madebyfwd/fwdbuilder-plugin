@@ -1,0 +1,285 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { Placement } from "./contract.ts";
+import type { Checkpoint } from "./claude-code/sessions.ts";
+
+const STALE_MS = 10 * 60 * 1000;
+
+export function fwdHome(): string {
+  const dir = process.env.FWDBUILDER_HOME ?? path.join(os.homedir(), ".fwdbuilder");
+  ensurePrivateDir(dir);
+  return dir;
+}
+
+/** Creates the folder and tightens it to 0700 even if it already existed with looser permissions. */
+function ensurePrivateDir(dir: string): void {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.chmodSync(dir, 0o700);
+}
+
+export type CheckpointRecord = Checkpoint & { startedAt: string | null };
+
+/** Passes with their own progress (the knowledge backfill) keep checkpoints in a separate folder. */
+const checkpointsName = (ns?: string) => (ns ? `checkpoints-${ns}` : "checkpoints");
+
+function checkpointsDir(ns?: string): string {
+  const dir = path.join(fwdHome(), checkpointsName(ns));
+  ensurePrivateDir(dir);
+  return dir;
+}
+
+const checkpointFile = (file: string, ns?: string) =>
+  path.join(checkpointsDir(ns), `${crypto.createHash("sha256").update(file).digest("hex")}.json`);
+
+/** One file per transcript, only written under that transcript's lock. Only ENOENT means "none yet". */
+export function getCheckpointRecord(file: string, ns?: string): CheckpointRecord {
+  const target = checkpointFile(file, ns);
+  try {
+    const c = JSON.parse(fs.readFileSync(target, "utf8"));
+    if (!c || typeof c.byte !== "number" || typeof c.line !== "number") throw new Error("malformed checkpoint");
+    return { byte: c.byte, line: c.line, startedAt: typeof c.startedAt === "string" ? c.startedAt : null };
+  } catch (e: any) {
+    if (e?.code === "ENOENT") return { byte: 0, line: 0, startedAt: null };
+    log(`checkpoint unreadable (${target}): ${e instanceof Error ? e.message : String(e)}`);
+    throw e;
+  }
+}
+
+/** startedAt is kept from the existing record unless a new one is given. */
+export function setCheckpoint(file: string, c: Checkpoint, startedAt?: string | null, ns?: string): void {
+  const target = checkpointFile(file, ns);
+  const keep = startedAt !== undefined ? startedAt : getCheckpointRecord(file, ns).startedAt;
+  const tmp = `${target}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify({ path: file, byte: c.byte, line: c.line, startedAt: keep }), { mode: 0o600 });
+  fs.renameSync(tmp, target);
+  fs.chmodSync(target, 0o600);
+}
+
+/** Clears the main checkpoints, or only those of one namespace. */
+export function clearCheckpoints(ns?: string): void {
+  fs.rmSync(path.join(fwdHome(), checkpointsName(ns)), { recursive: true, force: true });
+}
+
+/**
+ * Runs fn under locks/<key>.lock. Returns "locked" if another run holds a fresh lock. fn gets touch() to
+ * refresh the lock between chunks so a long run is never mistaken for a stale one.
+ */
+export async function withLock<T>(key: string, fn: (touch: () => void) => Promise<T>): Promise<T | "locked"> {
+  const dir = path.join(fwdHome(), "locks");
+  ensurePrivateDir(dir);
+  const lock = path.join(dir, `${key.replace(/[^A-Za-z0-9._-]/g, "_")}.lock`);
+  const token = `${process.pid}-${crypto.randomBytes(8).toString("hex")}`;
+  const create = () => fs.writeFileSync(lock, token, { flag: "wx", mode: 0o600 });
+  const ours = () => {
+    try {
+      return fs.readFileSync(lock, "utf8") === token;
+    } catch {
+      return false;
+    }
+  };
+
+  try {
+    create();
+  } catch (e: any) {
+    if (e?.code !== "EEXIST") throw e;
+    let age = Infinity;
+    try {
+      age = Date.now() - fs.statSync(lock).mtimeMs;
+    } catch {}
+    if (age < STALE_MS) return "locked";
+    // Take over: move the stale lock aside (only one racer's rename can succeed), then create fresh.
+    const aside = `${lock}.stale.${token}`;
+    try {
+      fs.renameSync(lock, aside);
+    } catch (e2: any) {
+      if (e2?.code === "ENOENT") return "locked";
+      throw e2;
+    }
+    let movedAge = Infinity;
+    try {
+      movedAge = Date.now() - fs.statSync(aside).mtimeMs;
+    } catch {}
+    if (movedAge < STALE_MS) {
+      // We moved a lock that was refreshed or replaced meanwhile: put it back and back off.
+      try {
+        fs.renameSync(aside, lock);
+      } catch {}
+      return "locked";
+    }
+    fs.rmSync(aside, { force: true });
+    try {
+      create();
+    } catch (e3: any) {
+      if (e3?.code === "EEXIST") return "locked";
+      throw e3;
+    }
+    if (!ours()) return "locked";
+  }
+  try {
+    return await fn(() => {
+      try {
+        const now = new Date();
+        fs.utimesSync(lock, now, now);
+      } catch {}
+    });
+  } finally {
+    if (ours()) fs.rmSync(lock, { force: true });
+  }
+}
+
+/** log.txt is kept near this size: past it, only its newer half is kept. */
+const LOG_MAX_BYTES = 1024 * 1024;
+
+/** Append a timestamped line. Error text goes only here, never to the API. */
+export function log(msg: string): void {
+  try {
+    const file = path.join(fwdHome(), "log.txt");
+    fs.appendFileSync(file, `${new Date().toISOString()} ${msg}\n`, { mode: 0o600 });
+    fs.chmodSync(file, 0o600);
+    if (fs.statSync(file).size > LOG_MAX_BYTES) trimLog(file);
+  } catch {
+    // logging must never break the pipeline
+  }
+}
+
+/** Keeps the last half of the log, from a line start. Through a temp file, so a crash never loses the whole log. */
+function trimLog(file: string): void {
+  const buf = fs.readFileSync(file);
+  const from = buf.indexOf(0x0a, buf.length - Math.floor(LOG_MAX_BYTES / 2));
+  if (from < 0) return;
+  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+  fs.writeFileSync(tmp, buf.subarray(from + 1), { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+
+const STATUS_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Removes session status files (and stray temp files) not touched for 7 days. Never throws. */
+export function cleanupStatusFiles(now = Date.now()): void {
+  try {
+    const dir = path.join(fwdHome(), "status");
+    for (const name of fs.readdirSync(dir)) {
+      const f = path.join(dir, name);
+      try {
+        if (now - fs.statSync(f).mtimeMs > STATUS_MAX_AGE_MS) fs.rmSync(f, { force: true });
+      } catch {}
+    }
+  } catch {}
+}
+
+export type KnownRepo = { repoRoot: string; remote: string | null };
+
+const reposFile = () => path.join(fwdHome(), "repos.json");
+
+/** Repos the plugin has seen, for the app's shipped-work scan. Unreadable or malformed means none. */
+export function knownRepos(): KnownRepo[] {
+  try {
+    const list = JSON.parse(fs.readFileSync(reposFile(), "utf8"));
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter((r) => r && typeof r.repoRoot === "string")
+      .map((r) => ({ repoRoot: r.repoRoot, remote: typeof r.remote === "string" ? r.remote : null }));
+  } catch {
+    return [];
+  }
+}
+
+/** Adds (or refreshes the remote of) the placement's repo. No repo, no entry. Never throws. */
+export function rememberRepo(p: Placement): void {
+  if (!p.repoRoot) return;
+  try {
+    const list = knownRepos();
+    const known = list.find((r) => r.repoRoot === p.repoRoot);
+    if (known && known.remote === p.remote) return;
+    const next = known ? list.map((r) => (r === known ? { repoRoot: p.repoRoot!, remote: p.remote } : r)) : [...list, { repoRoot: p.repoRoot, remote: p.remote }];
+    const target = reposFile();
+    const tmp = `${target}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(next), { mode: 0o600 });
+    fs.renameSync(tmp, target);
+    fs.chmodSync(target, 0o600);
+  } catch (e) {
+    log(`repos.json: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+export type LastStatus = { status: string; at: string; prompted: boolean };
+
+function statusFile(sessionId: string): string {
+  const dir = path.join(fwdHome(), "status");
+  ensurePrivateDir(dir);
+  return path.join(dir, `${crypto.createHash("sha256").update(sessionId).digest("hex")}.json`);
+}
+
+/** The status last sent for a session, and whether a prompt was sent; null when nothing was sent yet. Never throws. */
+export function readLastStatus(sessionId: string): LastStatus | null {
+  try {
+    const s = JSON.parse(fs.readFileSync(statusFile(sessionId), "utf8"));
+    if (!s || typeof s.status !== "string") return null;
+    return { status: s.status, at: typeof s.at === "string" ? s.at : "", prompted: s.prompted === true };
+  } catch {
+    return null;
+  }
+}
+
+/** Records the status just sent for a session. Never throws. */
+export function writeLastStatus(sessionId: string, s: LastStatus): void {
+  try {
+    const target = statusFile(sessionId);
+    const tmp = `${target}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(s), { mode: 0o600 });
+    fs.renameSync(tmp, target);
+    fs.chmodSync(target, 0o600);
+  } catch (e) {
+    log(`status file: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+const githubHintFile = () => path.join(fwdHome(), "github-hint-day.txt");
+
+/** The local day (YYYY-MM-DD) the GitHub login was last sent, or null. Never throws. */
+export function readGithubHintDay(): string | null {
+  try {
+    return fs.readFileSync(githubHintFile(), "utf8").trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Records the day the GitHub login was last sent. Never throws. */
+export function writeGithubHintDay(day: string): void {
+  try {
+    fs.writeFileSync(githubHintFile(), day, { mode: 0o600 });
+    fs.chmodSync(githubHintFile(), 0o600);
+  } catch (e) {
+    log(`github hint day: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+function updateFailedFile(appId: string): string {
+  const dir = path.join(fwdHome(), "update-failed");
+  ensurePrivateDir(dir);
+  return path.join(dir, `${crypto.createHash("sha256").update(appId).digest("hex")}.txt`);
+}
+
+/** When writing an app's Update last failed, or null. Never throws. */
+export function readUpdateFailedAt(appId: string): Date | null {
+  try {
+    const at = new Date(fs.readFileSync(updateFailedFile(appId), "utf8").trim());
+    return Number.isNaN(at.getTime()) ? null : at;
+  } catch {
+    return null;
+  }
+}
+
+/** Records a failed Update for an app, or clears it (null) after a success. Never throws. */
+export function writeUpdateFailedAt(appId: string, at: Date | null): void {
+  try {
+    const target = updateFailedFile(appId);
+    if (at === null) fs.rmSync(target, { force: true });
+    else fs.writeFileSync(target, at.toISOString(), { mode: 0o600 });
+  } catch (e) {
+    log(`update failed marker: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}

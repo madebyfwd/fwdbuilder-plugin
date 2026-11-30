@@ -1,0 +1,41 @@
+# fwdbuilder plugin for Claude Code
+
+fwdbuilder is a shared home for building apps with AI: [fwdbuilder.com](https://fwdbuilder.com).
+
+This plugin watches your Claude Code sessions and picks out what matters: what's next, open questions and decisions. It sends those short records to your fwdbuilder space, so everyone on the app can see them.
+
+**Transcripts never leave your Mac.** The plugin reads them on your Mac, with your own Claude login, and sends only the records it extracts: short quotes with secrets removed, repo names and folders, branch names and commit subjects. See exactly what is sent: https://fwdbuilder.com/what-we-send
+
+## Install
+
+In a terminal, run:
+
+```
+claude plugin marketplace add madebyfwd/fwdbuilder-plugin
+claude plugin install fwdbuilder@fwdbuilder
+```
+
+Install only from `madebyfwd/fwdbuilder-plugin`. This plugin runs on your Mac, so don't install a copy from anywhere else.
+
+## Connect your Mac
+
+In Claude Code, run:
+
+```
+/fwdbuilder:connect
+```
+
+It opens fwdbuilder.com in your browser. Check that the page shows this Mac's name, then click Approve. Your sessions start showing up in your space.
+
+## Update
+
+```
+claude plugin marketplace update fwdbuilder
+claude plugin update fwdbuilder@fwdbuilder --scope user
+```
+
+Then restart your Claude Code sessions.
+
+## Changes
+
+This repo is published from fwdbuilder's own source; pull requests here are not merged. Questions or problems: open an issue.
