@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
-import path from "node:path";
 import { claudeCodeAdapter } from "./claude-code/adapter.ts";
 import { gitPlacement } from "./claude-code/git.ts";
 import { projectsDir as defaultProjectsDir } from "./claude-code/paths.ts";
+import { isAbsoluteFolder, portablePath } from "./paths.ts";
 import { rememberRepo } from "./state.ts";
 
 const EDGE_BYTES = 64 * 1024;
@@ -23,7 +23,7 @@ function cwdsIn(file: string, size: number): string[] {
         for (const m of buf.subarray(0, n).toString("utf8").matchAll(CWD)) {
           try {
             const cwd = JSON.parse(`"${m[1]}"`);
-            if (typeof cwd === "string" && cwd.startsWith("/")) found.add(cwd);
+            if (typeof cwd === "string" && isAbsoluteFolder(cwd)) found.add(cwd);
           } catch {}
         }
       }
@@ -36,9 +36,10 @@ function cwdsIn(file: string, size: number): string[] {
 
 /** Remembers every git repo that Claude transcripts were recorded in. Returns the repo roots remembered. */
 export function discoverRepos(projectsDir: string = defaultProjectsDir(), home: string = os.homedir()): string[] {
-  const homeReal = (() => { try { return fs.realpathSync(home); } catch { return home; } })();
-  // A repo at or above home (say a dotfiles repo) would swallow every folder under it.
-  const tooBroad = (root: string) => homeReal === root || homeReal.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
+  const homeReal = portablePath((() => { try { return fs.realpathSync(home); } catch { return home; } })());
+  // A repo at or above home (say a dotfiles repo) would swallow every folder under it. Both sides are in
+  // portablePath spelling, so "/" is the separator on every system.
+  const tooBroad = (root: string) => homeReal === root || homeReal.startsWith(root.endsWith("/") ? root : root + "/");
   const cwds = new Set<string>();
   for (const f of claudeCodeAdapter.readSessions({ projectsDir })) {
     for (const c of cwdsIn(f.path, f.sizeBytes)) cwds.add(c);

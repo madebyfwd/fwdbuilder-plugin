@@ -17,7 +17,7 @@ const REASONS = {
 async function main(): Promise<void> {
   const target = resolveApi();
   if (!target.ok) {
-    console.log(target.reason === "not-connected" ? "This Mac isn't connected to fwdbuilder. Run /fwdbuilder:connect first." : `Not posting: ${target.detail}.`);
+    console.log(target.reason === "not-connected" ? "This computer isn't connected to fwdbuilder. Run /fwdbuilder:connect first." : `Not posting: ${target.detail}.`);
     return;
   }
   const api = createApi(undefined, { honorBackoff: false });

@@ -40,9 +40,9 @@ export function isSpaceFull(e: unknown): boolean {
 }
 
 const UNAVAILABLE: Record<Blocked, string> = {
-  "not-connected": "This Mac isn't connected to fwdbuilder. Run /fwdbuilder:connect first.",
+  "not-connected": "This computer isn't connected to fwdbuilder. Run /fwdbuilder:connect first.",
   "refused-host": "The fwdbuilder address isn't allowed",
-  unauthorized: "fwdbuilder refused this Mac's token. Run /fwdbuilder:connect to connect again.",
+  unauthorized: "fwdbuilder refused this computer's token. Run /fwdbuilder:connect to connect again.",
   backoff: "fwdbuilder didn't answer a moment ago; posts resume in about a minute.",
 };
 

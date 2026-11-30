@@ -430,15 +430,15 @@ export async function runKnowledgeWork(
       // Lines whose outcome is known now; the rest are written once the server says what it kept.
       const lines: ((saved: { suggested: number; descriptions: number }) => string)[] = [];
 
-      // 1. Description draft: read from the first linked folder on this Mac; no folder or no files fails without Haiku.
+      // 1. Description draft: read from the first linked folder on this computer; no folder or no files fails without Haiku.
       const descriptions: KnowledgeResults["descriptions"] = [];
       for (const job of (work.descriptionDrafts ?? []).slice(0, 1)) {
         let text: string | null = null;
         const folder = firstFolder(Array.isArray(job.folders) ? job.folders : []);
         const docs = await readAppDocs(folder);
         if (!docs.length) {
-          const why = folder ? "its folder on this Mac has none of docs/BRIEF.md, README.md, CLAUDE.md or package.json"
-            : "none of its linked folders is on this Mac";
+          const why = folder ? "its folder on this computer has none of docs/BRIEF.md, README.md, CLAUDE.md or package.json"
+            : "none of its linked folders is on this computer";
           log(`knowledge description ${job.appId}: ${why}`);
           lines.push(() => `${job.appName}'s description not drafted: ${why}`);
         } else {

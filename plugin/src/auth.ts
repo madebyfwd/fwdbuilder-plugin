@@ -118,7 +118,7 @@ function olderInstall(home: string): boolean {
 }
 
 /**
- * The saved connection, or null when this Mac isn't connected. With no auth.json, the first call ever checks once
+ * The saved connection, or null when this computer isn't connected. With no auth.json, the first call ever checks once
  * for an older install: one keeps posting to the local server (auth.json is written as local), a brand-new one stays
  * not connected. The check is recorded, so log lines written later never count as an older install.
  */
@@ -157,7 +157,7 @@ export function migrateOnce(beforeWrite?: () => void): Auth | null {
     try {
       beforeWrite?.();
       migrated = createPrivateJson(authFile(), { apiUrl: LOCAL_API_URL, local: true });
-      if (migrated) log(`wrote auth.json for the local server (${LOCAL_API_URL}), as this Mac used it before 0.8.0`);
+      if (migrated) log(`wrote auth.json for the local server (${LOCAL_API_URL}), as this computer used it before 0.8.0`);
     } catch (e) {
       log(`auth.json: ${e instanceof Error ? e.message : String(e)}`);
       return null;
@@ -203,7 +203,7 @@ export function checkApiUrl(url: string): { ok: true; base: string } | { ok: fal
   if (u.username || u.password) return { ok: false, detail: "the API address must not hold a user name or password" };
   const base = u.origin;
   if (isLoopbackHost(u.hostname)) return { ok: true, base };
-  if (u.protocol !== "https:") return { ok: false, detail: `plain http to ${u.hostname} (only this Mac may use http)` };
+  if (u.protocol !== "https:") return { ok: false, detail: `plain http to ${u.hostname} (only this computer may use http)` };
   const host = u.hostname.toLowerCase();
   if (FWDBUILDER_HOSTS.includes(host) || allowedHosts().includes(host)) return { ok: true, base };
   return { ok: false, detail: `${host} isn't ${DEFAULT_HOST} (name it in FWDBUILDER_ALLOW_HOST to allow it)` };
@@ -215,19 +215,19 @@ export type Resolved =
 
 /**
  * Where to post: `explicit` (tests), else FWDBUILDER_API_URL, else auth.json's apiUrl, else not connected. The token
- * goes only to the address it was saved for, and only when that address passes the host rules. Anything but this Mac
+ * goes only to the address it was saved for, and only when that address passes the host rules. Anything but this computer
  * without a token counts as not connected.
  */
 export function resolveApi(explicit?: string): Resolved {
   const auth = readAuth();
   const url = explicit ?? process.env.FWDBUILDER_API_URL ?? auth?.apiUrl;
-  if (!url) return { ok: false, reason: "not-connected", detail: "this Mac isn't connected to fwdbuilder" };
+  if (!url) return { ok: false, reason: "not-connected", detail: "this computer isn't connected to fwdbuilder" };
   const checked = checkApiUrl(url);
   if (!checked.ok) return { ok: false, reason: "refused-host", detail: checked.detail };
   const saved = auth ? checkApiUrl(auth.apiUrl) : null;
   const token = auth?.token && saved?.ok && saved.base === checked.base ? auth.token : null;
   if (!token && !isLoopbackHost(new URL(checked.base).hostname)) {
-    return { ok: false, reason: "not-connected", detail: `this Mac has no token for ${checked.base}` };
+    return { ok: false, reason: "not-connected", detail: `this computer has no token for ${checked.base}` };
   }
   return { ok: true, base: checked.base, token };
 }
@@ -258,7 +258,7 @@ export function recordRefusedToken(base: string, token: string): void {
   const fp = fingerprint(base, token);
   if (readState().refused === fp) return;
   updateState({ refused: fp });
-  log(`fwdbuilder refused this Mac's token (401), so posting stopped. Run /fwdbuilder:connect to connect again.`);
+  log(`fwdbuilder refused this computer's token (401), so posting stopped. Run /fwdbuilder:connect to connect again.`);
 }
 
 /**

@@ -4,13 +4,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkApiUrl, DEFAULT_API_URL, isLoopbackHost, LOCAL_API_URL, saveAuth, sweepStaleTemps } from "../src/auth.ts";
 import type { SentBodies } from "../src/contract.ts";
+import { checkPrivateFolder, type FolderCheck } from "../src/private-folder.ts";
 import { recordSent } from "../src/sent-log.ts";
+import { fwdHome } from "../src/state.ts";
 
 // /fwdbuilder:connect (spec §5.5), like signing in on a TV: ask fwdbuilder for a short code, open its approval page in
 // the browser, check every 3 s for up to 9.5 minutes, then save the token in ~/.fwdbuilder/auth.json (0600).
 //   node bin/connect.ts                  connect to fwdbuilder.com
 //   node bin/connect.ts --url <address>  connect to another fwdbuilder (it must pass the host rules)
-//   node bin/connect.ts --local          post to the fwdbuilder running on this Mac (http://localhost:3100), no token
+//   node bin/connect.ts --local          post to the fwdbuilder running on this computer (http://localhost:3100), no token
 
 /** Every 3 s is 20 polls a minute, well under the server's 60 a minute per address (friends may share one). */
 const POLL_MS = 3_000;
@@ -26,23 +28,32 @@ const TOKEN = /^[A-Za-z0-9_-]{20,200}$/;
 export type ConnectOptions = {
   url?: string;
   local?: boolean;
-  /** Opens the approval page; the real one runs `open` on macOS. */
+  /** Opens the approval page; the real one uses the system's browser command (browserCommand). */
   openUrl?: (url: string) => void;
+  /** Checks the token's folder is private (Windows only does anything); tests pass their own. */
+  checkFolder?: (dir: string) => FolderCheck;
   print?: (line: string) => void;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
 };
 export type ConnectResult = { ok: true; spaceName: string } | { ok: false; error: string };
 
-/** The Mac's name for the approval page: `scutil --get ComputerName`, else the host name; printable, at most 60 characters. */
-export function macName(computerName: () => string = () => execFileSync("scutil", ["--get", "ComputerName"], { encoding: "utf8", timeout: 2_000 })): string {
+/** The Mac's own name (`scutil --get ComputerName`); on Windows, COMPUTERNAME; on Linux, none beyond the host name. */
+function systemComputerName(platform: NodeJS.Platform = process.platform): string {
+  if (platform === "darwin") return execFileSync("scutil", ["--get", "ComputerName"], { encoding: "utf8", timeout: 2_000 });
+  if (platform === "win32") return process.env.COMPUTERNAME ?? "";
+  return "";
+}
+
+/** The computer's name for the approval page: its own name, else the host name; printable, at most 60 characters. */
+export function macName(computerName: () => string = systemComputerName, platform: NodeJS.Platform = process.platform): string {
   const clean = (s: string) => s.replace(/[\p{C}]/gu, "").replace(/\s+/g, " ").trim().slice(0, MAC_NAME_MAX).trim();
   let name = "";
   try {
     name = clean(computerName());
   } catch {}
   if (!name) name = clean(os.hostname());
-  return name || "Mac";
+  return name || (platform === "darwin" ? "Mac" : "Computer");
 }
 
 export function parseConnectArgs(args: string[]): { ok: true; url: string | undefined; local: boolean } | { ok: false; error: string } {
@@ -59,10 +70,20 @@ export function parseConnectArgs(args: string[]): { ok: true; url: string | unde
   return { ok: true, url, local };
 }
 
-/** Opens a URL in the default browser on macOS; elsewhere the printed link is enough. */
+/**
+ * The command that opens a URL in the default browser, with the URL as its own argument (no shell reads it, so an
+ * "&" in it stays part of the URL). Windows: rundll32's URL handler, as `start` would need cmd.exe and its quoting.
+ */
+export function browserCommand(url: string, platform: NodeJS.Platform = process.platform): [string, string[]] {
+  if (platform === "darwin") return ["open", [url]];
+  if (platform === "win32") return ["rundll32.exe", ["url.dll,FileProtocolHandler", url]];
+  return ["xdg-open", [url]];
+}
+
+/** Opens a URL in the default browser; when that fails, the printed link is enough. */
 function openInBrowser(url: string): void {
-  if (process.platform !== "darwin") return;
-  const child = spawn("open", [url], { detached: true, stdio: "ignore" });
+  const [cmd, args] = browserCommand(url);
+  const child = spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true });
   child.on("error", () => {});
   child.unref();
 }
@@ -98,16 +119,20 @@ export async function connect(name: string, opts: ConnectOptions = {}): Promise<
     print(error);
     return { ok: false, error };
   };
+  // Windows: the token's folder must still be private to this person before anything is asked of the server.
+  const folder = (opts.checkFolder ?? checkPrivateFolder)(fwdHome());
+  if (!folder.ok) return fail(folder.error);
+  if (folder.note) print(folder.note);
 
   if (opts.local) {
     const url = opts.url ?? LOCAL_API_URL;
     const checked = checkApiUrl(url);
     if (!checked.ok || !isLoopbackHost(new URL(checked.base).hostname)) {
-      return fail(`--local is for a fwdbuilder running on this Mac (like ${LOCAL_API_URL}), not ${url}.`);
+      return fail(`--local is for a fwdbuilder running on this computer (like ${LOCAL_API_URL}), not ${url}.`);
     }
     saveAuth({ apiUrl: checked.base, token: null, local: true });
-    print(`This Mac now posts to the fwdbuilder running here, at ${checked.base}.`);
-    return { ok: true, spaceName: "this Mac's fwdbuilder" };
+    print(`This computer now posts to the fwdbuilder running here, at ${checked.base}.`);
+    return { ok: true, spaceName: "this computer's fwdbuilder" };
   }
 
   const checked = checkApiUrl(opts.url ?? DEFAULT_API_URL);
@@ -184,7 +209,7 @@ export async function connect(name: string, opts: ConnectOptions = {}): Promise<
     // Over after waiting: the approval's one reply (with the token) may have been lost on the way here.
     if (seenWaiting) {
       return fail(
-        `This code was approved but the reply was lost, or it expired. If a Mac named ${name} now shows in Settings › Connected Macs, disconnect it and run connect again.`,
+        `This code was approved but the reply was lost, or it expired. If a computer named ${name} now shows in Settings › Connected Macs, disconnect it and run connect again.`,
       );
     }
     return fail("That code expired or was cancelled. Run /fwdbuilder:connect again.");

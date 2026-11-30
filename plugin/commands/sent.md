@@ -1,9 +1,9 @@
 ---
-description: Show the last thing this Mac sent to fwdbuilder, and where the rest are kept
+description: Show the last thing this computer sent to fwdbuilder, and where the rest are kept
 allowed-tools: Bash(node:*)
 ---
 
-Show what this Mac last sent to fwdbuilder. Run this command with the Bash tool:
+Show what this computer last sent to fwdbuilder. Run this command with the Bash tool:
 
 ```
 node "${CLAUDE_PLUGIN_ROOT}/bin/sent.ts"

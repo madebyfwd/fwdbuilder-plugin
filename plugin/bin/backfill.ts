@@ -51,10 +51,14 @@ export function planBackfill(files: SessionFile[]): SessionFile[][] {
   );
 }
 
-/** Folder name under ~/.claude/projects with the home-Dev prefix stripped (the bare Dev folder shows as ~/Dev). */
+/**
+ * Folder name under ~/.claude/projects with the home-Dev prefix stripped (the bare Dev folder shows as ~/Dev).
+ * Claude Code names the folder after the session's folder with every character other than a letter or digit
+ * turned into "-": /Users/ana/Dev/app is -Users-ana-Dev-app, C:\Users\ana\Dev\app is C--Users-ana-Dev-app.
+ */
 export function displayName(f: SessionFile, home: string = os.homedir()): string {
   const folder = folderOf(f);
-  const dev = path.join(home, "Dev").replace(/[/\\]/g, "-");
+  const dev = `${home}/Dev`.replace(/[^A-Za-z0-9]/g, "-");
   if (folder === dev) return "~/Dev";
   return folder.startsWith(`${dev}-`) ? folder.slice(dev.length + 1) : folder;
 }
@@ -107,7 +111,7 @@ async function main(): Promise<number> {
   const fmt = (c: Created, n = 0) => fmtCreated(c, knowledge, design ? n : undefined);
   const target = resolveApi();
   if (!target.ok) {
-    console.error(target.reason === "not-connected" ? "This Mac isn't connected to fwdbuilder. Run /fwdbuilder:connect first." : `Not posting: ${target.detail}.`);
+    console.error(target.reason === "not-connected" ? "This computer isn't connected to fwdbuilder. Run /fwdbuilder:connect first." : `Not posting: ${target.detail}.`);
     return 1;
   }
   // A person runs this: it posts even while the hooks wait out a failed post.

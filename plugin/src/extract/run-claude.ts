@@ -20,6 +20,17 @@ export function claudeArgs(schema: object, tools: string[] = []): string[] {
   ];
 }
 
+/**
+ * Why `claude` could not be started. On Windows, Claude Code installed with npm is a `claude.cmd` script, which
+ * Node can only start through cmd.exe (whose quoting would mangle the JSON schema argument); the Windows
+ * installer gives `claude.exe`, which starts directly.
+ */
+export function claudeNotFound(platform: NodeJS.Platform = process.platform): string {
+  return platform === "win32"
+    ? "could not start claude.exe: install Claude Code with its Windows installer (in PowerShell: irm https://claude.ai/install.ps1 | iex), then open a new terminal"
+    : "could not start claude: is Claude Code installed and on your PATH?";
+}
+
 /** One headless Haiku call on the person's own login. No tools unless asked, no saved session, prompt on stdin. */
 export const runClaude: ClaudeRunner = (prompt, schema, opts = {}) =>
   new Promise((resolve, reject) => {
@@ -29,6 +40,7 @@ export const runClaude: ClaudeRunner = (prompt, schema, opts = {}) =>
       cwd: tmpdir(),
       env: { ...process.env, FWDBUILDER_EXTRACTING: "1" },
       stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
     });
     // Collect raw bytes and decode once, so a character split across chunks stays intact.
     const out: Buffer[] = [];
@@ -43,9 +55,9 @@ export const runClaude: ClaudeRunner = (prompt, schema, opts = {}) =>
     child.stdout.on("data", (d: Buffer) => out.push(d));
     child.stderr.on("data", (d: Buffer) => err.push(d));
     child.stdin.on("error", (e: Error) => (stdinError = e));
-    child.on("error", (err) => {
+    child.on("error", (err: NodeJS.ErrnoException) => {
       clearTimeout(timer);
-      reject(err);
+      reject(err.code === "ENOENT" ? new Error(claudeNotFound()) : err);
     });
     child.on("close", (code) => {
       clearTimeout(timer);

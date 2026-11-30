@@ -18,7 +18,7 @@ async function main(): Promise<void> {
     if (!isSessionId(sessionId)) throw new Error("bad or missing session_id");
     if (typeof transcript !== "string" || !isTranscriptPath(transcript)) throw new Error("transcript_path is not a Claude transcript");
     const worker = path.join(import.meta.dirname, "worker.ts");
-    spawn(process.execPath, [worker, transcript, sessionId], { detached: true, stdio: "ignore" }).unref();
+    spawn(process.execPath, [worker, transcript, sessionId], { detached: true, stdio: "ignore", windowsHide: true }).unref();
     await sendSignal(input, "stop hook signal");
   } catch (e) {
     log(`stop hook: ${e instanceof Error ? e.message : String(e)}`);

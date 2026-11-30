@@ -1,12 +1,12 @@
 import { lastSent, sentDir } from "../src/sent-log.ts";
 
-// /fwdbuilder:sent (spec §5.7): prints the last body this Mac posted to fwdbuilder, and where the others are kept, so
+// /fwdbuilder:sent (spec §5.7): prints the last body this computer posted to fwdbuilder, and where the others are kept, so
 // it can be checked against fwdbuilder.com/what-we-send. Strings over 2 KB (logos) are kept cut; the token never is.
 
 const dir = sentDir();
 const last = lastSent();
 if (!last) {
-  console.log(`Nothing sent yet. Once this Mac posts to fwdbuilder, each post's body is kept in ${dir} (the last 50).`);
+  console.log(`Nothing sent yet. Once this computer posts to fwdbuilder, each post's body is kept in ${dir} (the last 50).`);
 } else {
   let route = "";
   let at = "";

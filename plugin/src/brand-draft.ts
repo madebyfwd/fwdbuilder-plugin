@@ -329,7 +329,7 @@ export async function runBrandDrafts(
     const sources = await readBrandSources(folder);
     let assets: DesignRecord[] | null = null;
     if (!folder || !hasBrandSources(sources)) {
-      const why = folder ? "its folder on this Mac has no brand files, brand decisions or CSS tokens" : "none of its linked folders is on this Mac";
+      const why = folder ? "its folder on this computer has no brand files, brand decisions or CSS tokens" : "none of its linked folders is on this computer";
       log(`knowledge brand ${job.appId}: ${why}`);
       lines.push(`${job.appName}'s brand not read: ${why}`);
     } else {

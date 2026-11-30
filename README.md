@@ -4,20 +4,22 @@ fwdbuilder is a shared home for building apps with AI: [fwdbuilder.com](https://
 
 This plugin watches your Claude Code sessions and picks out what matters: what's next, open questions and decisions. It sends those short records to your fwdbuilder space, so everyone on the app can see them.
 
-**Transcripts never leave your Mac.** The plugin reads them on your Mac, with your own Claude login, and sends only the records it extracts: short quotes with secrets removed, repo names and folders, branch names and commit subjects. See exactly what is sent: https://fwdbuilder.com/what-we-send
+**Transcripts never leave your computer.** The plugin reads them on your computer, with your own Claude login, and sends only the records it extracts: short quotes with secrets removed, repo names and folders, branch names and commit subjects. See exactly what is sent: https://fwdbuilder.com/what-we-send
 
 ## Install
 
-In a terminal, run:
+Works on a Mac and on Windows. You need Claude Code and Node.js 22.18 or later; on Windows, install Claude Code with its Windows installer (`irm https://claude.ai/install.ps1 | iex` in PowerShell), not npm.
+
+In a terminal (Terminal on a Mac, PowerShell on Windows), run:
 
 ```
 claude plugin marketplace add madebyfwd/fwdbuilder-plugin
 claude plugin install fwdbuilder@fwdbuilder
 ```
 
-Install only from `madebyfwd/fwdbuilder-plugin`. This plugin runs on your Mac, so don't install a copy from anywhere else.
+Install only from `madebyfwd/fwdbuilder-plugin`. This plugin runs on your computer, so don't install a copy from anywhere else.
 
-## Connect your Mac
+## Connect your computer
 
 In Claude Code, run:
 
@@ -25,7 +27,7 @@ In Claude Code, run:
 /fwdbuilder:connect
 ```
 
-It opens app.fwdbuilder.com in your browser. Check that the page shows this Mac's name, then click Approve. Your sessions start showing up in your space.
+It opens app.fwdbuilder.com in your browser. Check that the page shows this computer's name, then click Approve. Your sessions start showing up in your space.
 
 ## Update
 
