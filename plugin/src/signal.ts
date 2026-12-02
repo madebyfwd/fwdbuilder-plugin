@@ -1,7 +1,7 @@
 import type { Placement, SessionSignal, SignalStatus } from "./contract.ts";
 import { gitBranch, gitPlacement } from "./claude-code/git.ts";
 import { isSessionId, isTranscriptPathForSignal } from "./claude-code/paths.ts";
-import { remoteSessionId } from "./claude-code/remote.ts";
+import { remoteState, type RemoteState } from "./claude-code/remote.ts";
 import { sessionName } from "./claude-code/name.ts";
 import { ApiUnavailable, createApi } from "./api.ts";
 import { cleanupStatusFiles, log, readLastStatus, rememberRepo, writeLastStatus } from "./state.ts";
@@ -33,7 +33,7 @@ export function signalFromHook(
   branchOf: (cwd: string) => string | null = (cwd) => gitBranch(cwd, HOOK_GIT_TIMEOUT_MS),
   now: () => Date = () => new Date(),
   firstPrompt = true,
-  remoteOf: (transcriptPath: string) => string | null = remoteSessionId,
+  remoteOf: (transcriptPath: string) => RemoteState = remoteState,
   nameOf: (transcriptPath: string) => string | null = sessionName,
 ): SessionSignal | null {
   if (!input || typeof input !== "object") return null;
@@ -56,6 +56,7 @@ export function signalFromHook(
   }
   const branch = branchOf(cwd);
   const name = nameOf(i.transcript_path);
+  const remote = remoteOf(i.transcript_path);
   return {
     externalId: i.session_id,
     status,
@@ -66,7 +67,8 @@ export function signalFromHook(
     workingOn,
     linkItemId,
     pluginVersion: pluginVersion(),
-    remoteSessionId: remoteOf(i.transcript_path),
+    remoteSessionId: remote.sessionId,
+    remote: remote.state,
     name: name ? label(name) || null : null,
   };
 }
