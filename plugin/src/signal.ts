@@ -23,6 +23,18 @@ const TAG_ONLY = /^<\/?[A-Za-z][\w-]*(\s[^>]*)?>$/;
 /** Same cap as workingOn: a short label, never prompt text. */
 const LABEL_MAX = 80;
 const label = (s: string): string => stripHomePaths(scrub(s)).slice(0, LABEL_MAX);
+const PANE_UUID = /^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/i;
+
+/**
+ * The iTerm2 pane a session runs in (D-033): iTerm2 sets ITERM_SESSION_ID to "w0t1p0:<UUID>" in each pane, and hooks
+ * inherit it. Only the UUID is sent; the part before the colon is the pane's place, which changes when tabs move.
+ * Null outside iTerm2 or when it isn't that shape.
+ */
+export function itermPane(env: Record<string, string | undefined> = process.env): string | null {
+  const id = env.ITERM_SESSION_ID?.split(":").at(-1)?.trim() ?? "";
+  return PANE_UUID.test(id) ? id.toUpperCase() : null;
+}
+
 /** Hooks have 5 s in all; each git call on the hook path gets 1 s. */
 export const HOOK_GIT_TIMEOUT_MS = 1000;
 
@@ -35,6 +47,7 @@ export function signalFromHook(
   firstPrompt = true,
   remoteOf: (transcriptPath: string) => RemoteState = remoteState,
   nameOf: (transcriptPath: string) => string | null = sessionName,
+  paneOf: () => string | null = itermPane,
 ): SessionSignal | null {
   if (!input || typeof input !== "object") return null;
   const i = input as Record<string, unknown>;
@@ -70,6 +83,7 @@ export function signalFromHook(
     remoteSessionId: remote.sessionId,
     remote: remote.state,
     name: name ? label(name) || null : null,
+    itermSessionId: paneOf(),
   };
 }
 

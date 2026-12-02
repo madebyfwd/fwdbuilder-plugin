@@ -18,6 +18,11 @@ export type SessionSignal = {
   remote?: "on" | "off" | null;
   /** The name the person gave the session in Claude Code, scrubbed and capped at 80; null when it has none. Older plugins don't send it. */
   name?: string | null;
+  /**
+   * The iTerm2 pane the session runs in: the UUID after the colon in ITERM_SESSION_ID, so agentsidebar can show the
+   * session on its pane (D-033); null outside iTerm2. Older plugins don't send it.
+   */
+  itermSessionId?: string | null;
 };
 
 export type SignalResponse = { sessionId: string; appId: string | null; linked: boolean };
