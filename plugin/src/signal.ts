@@ -6,6 +6,7 @@ import { sessionName } from "./claude-code/name.ts";
 import { ApiUnavailable, createApi } from "./api.ts";
 import { cleanupStatusFiles, log, readLastStatus, rememberRepo, writeLastStatus } from "./state.ts";
 import { scrub } from "./scrub.ts";
+import { firstLine } from "./first-line.ts";
 import { stripHomePaths } from "./paths.ts";
 import { pluginVersion } from "./version.ts";
 
@@ -18,8 +19,6 @@ const STATUS: Record<string, SignalStatus> = {
   SessionEnd: "ended",
 };
 const MARKER = /^fwdbuilder item: ([0-9a-f-]{36})\s*$/m;
-/** A line that is only a tag, such as the `<pasted_content id="…">` wrapped around pasted text: it says nothing. */
-const TAG_ONLY = /^<\/?[A-Za-z][\w-]*(\s[^>]*)?>$/;
 /** Same cap as workingOn: a short label, never prompt text. */
 const LABEL_MAX = 80;
 const label = (s: string): string => stripHomePaths(scrub(s)).slice(0, LABEL_MAX);
@@ -64,7 +63,8 @@ export function signalFromHook(
   if (event === "UserPromptSubmit" && typeof i.prompt === "string") {
     linkItemId = [...i.prompt.matchAll(new RegExp(MARKER.source, "gm"))].at(-1)?.[1] ?? null;
     // Only the session's first prompt says what it is about; later prompts are not sent.
-    const line = firstPrompt ? i.prompt.split("\n").map((l) => l.trim()).find((l) => l && !MARKER.test(l) && !TAG_ONLY.test(l)) : undefined;
+    // The person's own words first, else what they pasted; never a tag Claude Code wraps around a paste (firstLine).
+    const line = firstPrompt ? firstLine(i.prompt) : null;
     workingOn = line ? label(line) : null;
   }
   const branch = branchOf(cwd);
