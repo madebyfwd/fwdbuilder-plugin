@@ -1,7 +1,7 @@
 import type { Chunk } from "../chunk.ts";
 import type { ContextResponse, DesignRecord, ExtractedRecords } from "../contract.ts";
 
-export const PROMPT_VERSION = "v6";
+export const PROMPT_VERSION = "v7";
 export const MODEL = "haiku";
 
 export type ExtractMode = "all" | "knowledge" | "design";
@@ -62,8 +62,9 @@ items: concrete next steps that someone explicitly put off for later, with words
 - Not ideas merely mentioned, options weighed, or wishes ("it would be nice if").
 - Not work that was done or finished in this stretch, and not steps the assistant is about to do right now as part of the current task.
 - Not the assistant's own plan for the next few minutes ("next I'll run the tests").
+- Skip anything the session already handled with the add-item command (its output starts with "Added to" or "Not added"): it is on the list already, or the person was told why not.
 - When unsure, leave it out. Prefer 0 to 3 items; more than 3 needs an unusually clear reason.
-- title: a short imperative, under 10 words ("Add CSV export"). reason: one line on why it was put off or why it matters.
+- title: a short imperative, under 10 words ("Add CSV export"). Plain language a teammate who wasn't in this session understands. No decision numbers (like D-018), file names, slice or task numbers, or project shorthand. reason: one line on why it was put off or why it matters.
 
 questions: open product, technical or business choices that need a person's decision and were not settled in this stretch.
 - Never routine confirmations ("want me to also update the tests?", "shall I commit?"), permission prompts, clarifications about the current task, or questions answered later in the same stretch.

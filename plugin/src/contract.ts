@@ -190,6 +190,15 @@ export type KnowledgeDetailsPayload = { placement: Placement; kind: KnowledgeKin
 /** /fwdbuilder:connect: the Mac's name for the approval page, then the code and poll secret until it is approved. */
 export type ConnectStartPayload = { macName: string };
 export type ConnectPollPayload = { code: string; pollSecret: string };
+/** add-item: put one item on the session's app roadmap (Next), unless a similar one is already there. */
+export type AddItemPayload = { placement: Placement; title: string; reason: string; force: boolean };
+export type AddItemResult =
+  | { added: true; appName: string; title: string }
+  | { added: false; reason: "no_app" }
+  | {
+    added: false; reason: "duplicate"; appName: string;
+    match: { title: string; status: "open" | "in_progress" | "in_review" | "snoozed" | "dismissed" | "done"; closedAt: string | null };
+  };
 /** A post with nothing in its body. */
 export type EmptyPayload = Record<string, never>;
 
@@ -213,5 +222,6 @@ export type SentBodies = {
   "/api/knowledge/details": KnowledgeDetailsPayload;
   "/api/knowledge/work": EmptyPayload;
   "/api/knowledge/results": KnowledgeResults;
+  "/api/items/from-session": AddItemPayload;
 };
 export type SentRoute = keyof SentBodies;

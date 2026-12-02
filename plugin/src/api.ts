@@ -1,4 +1,4 @@
-import type { ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload } from "./contract.ts";
+import type { AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload } from "./contract.ts";
 import { isSpaceFullReply } from "./cap.ts";
 import { recordSent } from "./sent-log.ts";
 import { postBlock, recordFailedPost, recordRefusedToken, resolveApi, type Blocked } from "./auth.ts";
@@ -21,6 +21,8 @@ export type FwdApi = {
   knowledgeWork(timeoutMs?: number): Promise<KnowledgeWork>;
   /** Sends what Haiku found; the server checks every link and keeps changes waiting for a person. */
   knowledgeResults(r: KnowledgeResults, timeoutMs?: number): Promise<KnowledgeResultsResponse>;
+  /** add-item: one item onto the session's app roadmap, unless a similar one is there. */
+  addItem(p: AddItemPayload, timeoutMs?: number): Promise<AddItemResult>;
 };
 
 /** A refused or failed POST, with its HTTP status and reply body. */
@@ -122,6 +124,7 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
       post("/api/knowledge/details", { placement: p, kind, topic }, timeoutMs) as Promise<KnowledgeDetails>,
     knowledgeWork: (timeoutMs = 5_000) => post("/api/knowledge/work", {}, timeoutMs) as Promise<KnowledgeWork>,
     knowledgeResults: (r, timeoutMs = 30_000) => post("/api/knowledge/results", r, timeoutMs) as Promise<KnowledgeResultsResponse>,
+    addItem: (p, timeoutMs = 5_000) => post("/api/items/from-session", p, timeoutMs) as Promise<AddItemResult>,
     resetExtracted: async () => {
       await post("/api/extracted/reset", {});
     },

@@ -12,6 +12,11 @@ const oneLine = (s: string) => s.replace(/[\s`]+/g, " ").trim();
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** The SessionStart line that tells every session in an app how to put something on its roadmap now. */
+export function formatAddLine(addCommand: string): string {
+  return `To put something on this app's roadmap now, run \`${addCommand} --title '…' --reason '…'\` (single quotes, no apostrophes or backticks inside; plain words, no file names or decision numbers).`;
+}
+
 /** True when there is nothing worth telling a session about. */
 export function isEmptyToc(toc: NonNullable<KnowledgeToc>): boolean {
   return !toc.topics.length && !toc.moreTopics && !toc.competitors && !toc.brand && !toc.decisions;

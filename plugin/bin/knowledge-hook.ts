@@ -2,14 +2,15 @@ import { fileURLToPath } from "node:url";
 import { createApi } from "../src/api.ts";
 import { gitPlacement } from "../src/claude-code/git.ts";
 import type { KnowledgeToc } from "../src/contract.ts";
-import { formatToc, isEmptyToc } from "../src/knowledge.ts";
+import { formatAddLine, formatToc, isEmptyToc } from "../src/knowledge.ts";
 import { log } from "../src/state.ts";
 import { readStdin } from "../src/stdin.ts";
 import { hookCanPost } from "../src/auth.ts";
 
 // SessionStart hook: tells the new session what fwdbuilder knows about its app (names only).
-// The only hook that writes to stdout, and only the table of contents JSON. Any failure prints nothing.
+// The only hook that writes to stdout: the table of contents and the add-item line, as JSON. Any failure prints nothing.
 const COMMAND = `node "${fileURLToPath(new URL("./knowledge.ts", import.meta.url))}"`;
+const ADD_COMMAND = `node "${fileURLToPath(new URL("./add-item.ts", import.meta.url))}"`;
 
 const isToc = (t: unknown): t is NonNullable<KnowledgeToc> =>
   !!t && typeof t === "object" && typeof (t as { appName?: unknown }).appName === "string"
@@ -28,8 +29,10 @@ async function main(): Promise<void> {
       // no usable hook input: the hook runs in the session folder anyway
     }
     const toc = await createApi().knowledgeToc(gitPlacement(cwd, 1000), 1500);
-    if (!isToc(toc) || isEmptyToc(toc)) return;
-    const out = { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: formatToc(toc, COMMAND) } };
+    if (!isToc(toc)) return; // Unsorted: no app to add to
+    const add = formatAddLine(ADD_COMMAND);
+    const context = isEmptyToc(toc) ? add : `${formatToc(toc, COMMAND)}\n${add}`;
+    const out = { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } };
     process.stdout.write(JSON.stringify(out));
   } catch (e) {
     log(`knowledge hook: ${e instanceof Error ? e.message : String(e)}`);
