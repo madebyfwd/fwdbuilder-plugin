@@ -14,7 +14,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 /** The SessionStart line that tells every session in an app how to put something on its roadmap now. */
 export function formatAddLine(addCommand: string): string {
-  return `To put something on this app's roadmap now, run \`${addCommand} --title '…' --reason '…'\` (single quotes, no apostrophes or backticks inside; plain words, no file names or decision numbers).`;
+  return `To put something on this app's roadmap now, run this, with the title and reason as JSON (plain words, no file names or decision numbers; keep the quoted <<'FWD' as is, so the shell leaves the text alone):\n${addCommand} <<'FWD'\n{"title": "…", "reason": "…"}\nFWD`;
 }
 
 /** True when there is nothing worth telling a session about. */

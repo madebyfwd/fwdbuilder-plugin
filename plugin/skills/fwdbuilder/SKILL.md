@@ -21,12 +21,12 @@ Use them only for real product, technical or business matters, not routine asks 
 
 ## Adding to the roadmap
 
-When the session starts, fwdbuilder gives you an add-item command for this app. Use it to put work on the roadmap at once. Wrap the title and reason in single quotes, with no apostrophes or backticks inside. At most a few per reply, and only real product or technical work the team would want on the list. If in doubt, leave it out.
+When the session starts, fwdbuilder gives you an add-item command for this app. Use it to put work on the roadmap at once. Send the title and reason as JSON in the quoted heredoc it shows (`<<'FWD'`, the JSON, then `FWD` on its own line), never as `--title` arguments, so the shell expands nothing in the text. At most a few per reply, and only real product or technical work the team would want on the list. If in doubt, leave it out.
 
 - When the person asks to add something to the roadmap, run it once per thing, then tell them what each line said (added, already there, or done earlier).
 - When you put something off, run it instead of writing **Next:**. If it prints "Nothing was added" or "didn't answer", write **Next:** instead so it isn't lost.
 - After writing a review, audit or investigation document that leaves findings open, add one item per finding the person should act on. Group small related findings into one item; keep it to a few.
 - Titles: plain language a teammate who wasn't in this session understands. No decision numbers (like D-018), file names, slice or task numbers, or project shorthand.
-- Use `--force` only when the person says to add it even though a similar item exists.
+- Add `"force": true` only when the person says to add it even though a similar item exists.
 
 To refresh the Shipped view now, run `npm run sync` from the fwdbuilder repo.
