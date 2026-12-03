@@ -9,6 +9,7 @@ import { processTranscript } from "../src/pipeline.ts";
 import { log } from "../src/state.ts";
 import { syncRepo } from "../src/sync.ts";
 import { writeUpdates } from "../src/update.ts";
+import { writeTodayDraft } from "../src/today-draft.ts";
 import { sendGithubHint } from "../src/github-hint.ts";
 
 // Background worker started by the Stop hook: extract new turns of one transcript. Always exits 0.
@@ -36,6 +37,9 @@ async function main(): Promise<void> {
       // Haiku writes each touched app's Update once per app (the server says when one is due).
       if (!hookCanPost()) return;
       await writeUpdates(r.repoRoots, api);
+      // Once a day, Haiku writes today's plan (the server says when it is due).
+      if (!hookCanPost()) return;
+      await writeTodayDraft(api);
     }
     if (!hookCanPost()) return;
     // Competitor profiles and the weekly refresh, last so they never hold up the work above. At most once per 10 minutes; never throws.

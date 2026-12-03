@@ -1,4 +1,4 @@
-import type { AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload } from "./contract.ts";
+import type { AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, TodayDraftInputResponse, TodayDraftPayload } from "./contract.ts";
 import { isSpaceFullReply } from "./cap.ts";
 import { recordSent } from "./sent-log.ts";
 import { postBlock, recordFailedPost, recordRefusedToken, resolveApi, type Blocked } from "./auth.ts";
@@ -11,6 +11,9 @@ export type FwdApi = {
   repoSync(p: RepoSyncPayload): Promise<RepoSyncResponse>;
   updateInput(p: Placement): Promise<UpdateInputResponse>;
   saveUpdate(p: UpdatePayload): Promise<void>;
+  /** The morning draft (D-039, step 2): is today's plan due, and from which items. */
+  todayDraftInput(): Promise<TodayDraftInputResponse>;
+  saveTodayDraft(p: TodayDraftPayload): Promise<void>;
   signal(s: SessionSignal, timeoutMs?: number): Promise<void>;
   /** Tells fwdbuilder the person's GitHub login (used only when they haven't set one). */
   githubHint(login: string, timeoutMs?: number): Promise<void>;
@@ -111,6 +114,10 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
     updateInput: (p) => post("/api/apps/update-input", p) as Promise<UpdateInputResponse>,
     saveUpdate: async (p) => {
       await post("/api/apps/update", p);
+    },
+    todayDraftInput: () => post("/api/today/draft-input", {}) as Promise<TodayDraftInputResponse>,
+    saveTodayDraft: async (p) => {
+      await post("/api/today/draft", p);
     },
     ingest: (p) => post("/api/ingest", p) as Promise<IngestResponse>,
     signal: async (s, timeoutMs = 1500) => {

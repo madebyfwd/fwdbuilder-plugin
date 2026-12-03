@@ -142,6 +142,12 @@ export type UpdateInputResponse =
 
 export type UpdatePayload = { appId: string; text: string; at: string }; // at: ISO
 
+/** The morning draft (D-039, step 2): whether today's plan is due, and the items Haiku may pick from. */
+export type TodayDraftCandidate = { id: string; title: string; app: string; why: "yesterday" | "in_progress" | "added" | "next" };
+export type TodayDraftInputResponse = { due: false } | { due: true; date: string; focus: string | null; candidates: TodayDraftCandidate[] };
+/** Haiku's picks: at most 10 candidate ids in order, and a one-line note (at most 200 characters). */
+export type TodayDraftPayload = { date: string; itemIds: string[]; note: string | null };
+
 /** What a new session is told the app's knowledge holds (names only). null: Unsorted or unknown repo. */
 export type KnowledgeToc = {
   appName: string; topics: { topic: string; old: boolean }[]; moreTopics: number;
@@ -228,5 +234,7 @@ export type SentBodies = {
   "/api/knowledge/work": EmptyPayload;
   "/api/knowledge/results": KnowledgeResults;
   "/api/items/from-session": AddItemPayload;
+  "/api/today/draft-input": EmptyPayload;
+  "/api/today/draft": TodayDraftPayload;
 };
 export type SentRoute = keyof SentBodies;
