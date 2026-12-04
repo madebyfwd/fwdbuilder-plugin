@@ -1,4 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,6 +36,8 @@ export type ConnectOptions = {
   print?: (line: string) => void;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  /** The arguments to repeat in the "run it yourself" line when the folder can't be written. */
+  args?: string[];
 };
 export type ConnectResult = { ok: true; spaceName: string } | { ok: false; error: string };
 
@@ -88,6 +91,36 @@ function openInBrowser(url: string): void {
   child.unref();
 }
 
+/** A write refused by the system (a sandbox, or the folder's permissions), not a missing file or a full disk. */
+export const isWriteBlocked = (e: unknown): boolean => {
+  const code = (e as { code?: unknown } | null)?.code;
+  return code === "EPERM" || code === "EACCES";
+};
+
+/** Quotes one word for the shell, only when it needs it. */
+const shellWord = (w: string) => (/^[\w@%+=:,./-]+$/.test(w) ? w : `'${w.replace(/'/g, `'\\''`)}'`);
+
+/**
+ * What to print when ~/.fwdbuilder can't be written: Claude Code's sandbox blocks it, so the person runs the same
+ * command themselves with "!", which runs it outside the sandbox and shows its output in the conversation.
+ */
+export function blockedMessage(dir: string, args: string[] = [], script: string = fileURLToPath(import.meta.url)): string {
+  const cmd = ["node", script, ...args].map(shellWord).join(" ");
+  return [
+    `Can't save the connection: this computer refused a write to ${dir}. Claude Code's sandbox usually does this.`,
+    `Run it yourself by typing this in Claude Code (the "!" runs it outside the sandbox):`,
+    `! ${cmd}`,
+  ].join("\n");
+}
+
+/** Creates the folder if needed and writes then removes a probe file, so a blocked folder shows before any code is asked for. */
+function probeHome(): void {
+  const dir = fwdHome();
+  const probe = path.join(dir, `.probe.${process.pid}.tmp`);
+  fs.writeFileSync(probe, "", { mode: 0o600 });
+  fs.rmSync(probe, { force: true });
+}
+
 type ConnectRoute = "/api/plugin/connect/start" | "/api/plugin/connect/poll";
 
 /** Posts a connect body (kept in the sent log with the poll secret hidden; the reply, with its token, never is). */
@@ -114,11 +147,19 @@ export async function connect(name: string, opts: ConnectOptions = {}): Promise<
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = opts.now ?? Date.now;
   const openUrl = opts.openUrl ?? openInBrowser;
-  sweepStaleTemps();
   const fail = (error: string): ConnectResult => {
     print(error);
     return { ok: false, error };
   };
+  // A sandbox that blocks ~/.fwdbuilder would only fail at the end, after the person approved: check first.
+  const homeDir = process.env.FWDBUILDER_HOME ?? path.join(os.homedir(), ".fwdbuilder");
+  try {
+    probeHome();
+  } catch (e) {
+    if (isWriteBlocked(e)) return fail(blockedMessage(homeDir, opts.args));
+    throw e;
+  }
+  sweepStaleTemps();
   // Windows: the token's folder must still be private to this person before anything is asked of the server.
   const folder = (opts.checkFolder ?? checkPrivateFolder)(fwdHome());
   if (!folder.ok) return fail(folder.error);
@@ -223,8 +264,16 @@ async function main(): Promise<number> {
     console.error(parsed.error);
     return 2;
   }
-  const r = await connect(macName(), { url: parsed.url, local: parsed.local });
-  return r.ok ? 0 : 1;
+  const args = process.argv.slice(2);
+  try {
+    const r = await connect(macName(), { url: parsed.url, local: parsed.local, args });
+    return r.ok ? 0 : 1;
+  } catch (e) {
+    // Blocked later on (saving the token, say): same way out as the check before connecting.
+    if (!isWriteBlocked(e)) throw e;
+    console.log(blockedMessage(process.env.FWDBUILDER_HOME ?? path.join(os.homedir(), ".fwdbuilder"), args));
+    return 1;
+  }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
