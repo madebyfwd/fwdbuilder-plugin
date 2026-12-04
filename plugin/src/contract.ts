@@ -145,7 +145,7 @@ export type UpdatePayload = { appId: string; text: string; at: string }; // at: 
 /** The morning draft (D-039, step 2): whether today's plan is due, and the items Haiku may pick from. */
 export type TodayDraftCandidate = { id: string; title: string; app: string; why: "yesterday" | "in_progress" | "added" | "next" };
 export type TodayDraftInputResponse = { due: false } | { due: true; date: string; focus: string | null; candidates: TodayDraftCandidate[] };
-/** Haiku's picks: at most 10 candidate ids in order, and a one-line note (at most 200 characters). */
+/** Haiku's picks: at most 10 candidate ids in order, and a short paragraph (at most 1200 characters) with [[id]] references to them. */
 export type TodayDraftPayload = { date: string; itemIds: string[]; note: string | null };
 
 /** What a new session is told the app's knowledge holds (names only). null: Unsorted or unknown repo. */

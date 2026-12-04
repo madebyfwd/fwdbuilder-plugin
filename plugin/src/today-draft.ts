@@ -10,7 +10,8 @@ import { log, readUpdateFailedAt, writeUpdateFailedAt } from "./state.ts";
 // sends (titles and app names only, plus the person's focus) and writes one line on what the day is about.
 
 const MAX_ITEMS = 10;
-const MAX_NOTE = 200;
+/** The paragraph Haiku writes, before its [[n]] references become ids (each id adds up to 36 characters). */
+const MAX_NOTE = 600;
 const MAX_FIELD = 200;
 const RETRY_AFTER_MS = 30 * 60 * 1000;
 /** The back-off marker shares the Update job's folder, under a key no app id can take. */
@@ -33,7 +34,7 @@ Pick the items for today from the candidates only, by their id, most important f
 - Keep items the person added today.
 - Fill the rest with the top items of their apps' Next lists. Fewer is fine: a short day beats a long list.
 
-note: one short sentence, under 150 characters, on what the day is about, in plain words, no ids.`;
+note: a short paragraph, 2 to 4 sentences, under 500 characters, telling the person what today is about and what to do first, following their focus. Plain, direct words, like a colleague would say it. Refer to an item you picked by writing its number in double brackets, like [[3]], instead of its title; the page shows the title there. Don't write ids or bracketed numbers otherwise.`;
 
 const clean = (s: string) => scrub(s).slice(0, MAX_FIELD).replace(/<\/facts\s*>/gi, "<\\/facts>");
 const WHY = { yesterday: "planned yesterday, not done", in_progress: "in progress", added: "added by the person today", next: "top of the app's Next" } as const;
@@ -46,7 +47,7 @@ async function draft(input: Extract<TodayDraftInputResponse, { due: true }>, run
 Focus: ${input.focus ? clean(input.focus) : "(none set)"}
 
 Candidates:
-${input.candidates.map((c) => `- ${c.id} · ${clean(c.app)} · ${clean(c.title)} (${WHY[c.why]})`).join("\n")}
+${input.candidates.map((c, i) => `- [${i + 1}] ${c.id} · ${clean(c.app)} · ${clean(c.title)} (${WHY[c.why]})`).join("\n")}
 </facts>
 
 Return the JSON now.`;
@@ -56,7 +57,15 @@ Return the JSON now.`;
     const picked = Array.isArray(raw?.itemIds) ? raw.itemIds.filter((x): x is string => typeof x === "string" && offered.has(x)) : [];
     const itemIds = [...new Set(picked)].slice(0, MAX_ITEMS);
     if (itemIds.length === 0) return null;
-    const note = typeof raw?.note === "string" ? stripHomePaths(scrub(raw.note)).trim().slice(0, MAX_NOTE).trim() : "";
+    const text = typeof raw?.note === "string" ? stripHomePaths(scrub(raw.note)).trim().slice(0, MAX_NOTE).trim() : "";
+    // [[n]] points at candidate n: a picked one becomes [[its id]] (the page shows its live title as a chip), any other
+    // its title as plain text, a number that isn't a candidate nothing.
+    const chosen = new Set(itemIds);
+    const note = text.replace(/\[\[(\d+)\]\]/g, (_, n: string) => {
+      const c = input.candidates[Number(n) - 1];
+      if (!c) return "";
+      return chosen.has(c.id) ? `[[${c.id}]]` : scrub(c.title).slice(0, MAX_FIELD);
+    });
     return { itemIds, note: note || null };
   } catch {
     return null;
