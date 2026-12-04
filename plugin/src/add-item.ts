@@ -60,7 +60,7 @@ const shown = (s: string) => {
 
 /** One plain line for the session to relay. */
 export function describeAddItem(r: AddItemResult): string {
-  if (r.added) return `Added to ${shown(r.appName)}'s roadmap (Next): ${shown(r.title)}.`;
+  if (r.added) return `Added to ${shown(r.appName)}'s roadmap (Later): ${shown(r.title)}.`;
   if (r.reason === "no_app") return "This folder isn't part of an app in fwdbuilder yet, so nothing was added.";
   const again = "Run again with \"force\": true to add it anyway.";
   const { status, closedAt } = r.match;

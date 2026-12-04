@@ -201,7 +201,7 @@ export type KnowledgeDetailsPayload = { placement: Placement; kind: KnowledgeKin
 /** /fwdbuilder:connect: the Mac's name for the approval page, then the code and poll secret until it is approved. */
 export type ConnectStartPayload = { macName: string };
 export type ConnectPollPayload = { code: string; pollSecret: string };
-/** add-item: put one item on the session's app roadmap (Next), unless a similar one is already there. */
+/** add-item: put one item on the session's app roadmap (Later, D-043), unless a similar one is already there. */
 export type AddItemPayload = { placement: Placement; title: string; reason: string; force: boolean };
 export type AddItemResult =
   | { added: true; appName: string; title: string }
