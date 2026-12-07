@@ -3,7 +3,7 @@ import path from "node:path";
 import type { ClaudeRunner } from "./adapter.ts";
 import { firstFolder, readCapped } from "./app-docs.ts";
 import { attachBrandFile, BRAND_FILE_MAX_BYTES, stripMachinePaths } from "./brand-files.ts";
-import type { DesignRecord, KnowledgeResults, KnowledgeWork } from "./contract.ts";
+import type { DesignRecord, JobSkip, KnowledgeResults, KnowledgeWork } from "./contract.ts";
 import { runClaude } from "./extract/run-claude.ts";
 import { stripHomePaths } from "./paths.ts";
 import { scrub } from "./scrub.ts";
@@ -328,7 +328,9 @@ export async function runBrandDrafts(
     const folder = firstFolder(Array.isArray(job.folders) ? job.folders : []);
     const sources = await readBrandSources(folder);
     let assets: DesignRecord[] | null = null;
+    let failed: JobSkip | undefined;
     if (!folder || !hasBrandSources(sources)) {
+      failed = folder ? "no_files" : "no_folder";
       const why = folder ? "its folder on this computer has no brand files, brand decisions or CSS tokens" : "none of its linked folders is on this computer";
       log(`knowledge brand ${job.appId}: ${why}`);
       lines.push(`${job.appName}'s brand not read: ${why}`);
@@ -343,7 +345,7 @@ export async function runBrandDrafts(
       lines.push(assets ? `${job.appName}'s brand read from its code: ${assets.length} to accept on the Design page`
         : `${job.appName}'s brand not read: Haiku failed (see the log)`);
     }
-    results.push({ appId: job.appId, assets });
+    results.push(failed ? { appId: job.appId, assets, failed } : { appId: job.appId, assets });
   }
   return { results, lines };
 }

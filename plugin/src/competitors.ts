@@ -4,7 +4,7 @@ import type { ClaudeRunner, RunOptions } from "./adapter.ts";
 import type { FwdApi } from "./api.ts";
 import { firstFolder, readAppDocs } from "./app-docs.ts";
 import { runBrandDrafts } from "./brand-draft.ts";
-import type { FactualPart, KnowledgeResults, KnowledgeWork, PartName, PartsOut, ThreatLevel } from "./contract.ts";
+import type { FactualPart, JobSkip, KnowledgeResults, KnowledgeWork, PartName, PartsOut, ThreatLevel } from "./contract.ts";
 import { runClaude } from "./extract/run-claude.ts";
 import { stripHomePaths } from "./paths.ts";
 import { scrub } from "./scrub.ts";
@@ -434,9 +434,11 @@ export async function runKnowledgeWork(
       const descriptions: KnowledgeResults["descriptions"] = [];
       for (const job of (work.descriptionDrafts ?? []).slice(0, 1)) {
         let text: string | null = null;
+        let failed: JobSkip | undefined;
         const folder = firstFolder(Array.isArray(job.folders) ? job.folders : []);
         const docs = await readAppDocs(folder);
         if (!docs.length) {
+          failed = folder ? "no_files" : "no_folder";
           const why = folder ? "its folder on this computer has none of docs/BRIEF.md, README.md, CLAUDE.md or package.json"
             : "none of its linked folders is on this computer";
           log(`knowledge description ${job.appId}: ${why}`);
@@ -452,7 +454,7 @@ export async function runKnowledgeWork(
           lines.push(() => (text ? `${job.appName}'s description drafted from its code, waiting for you to accept it`
             : `${job.appName}'s description not drafted: Haiku failed (see the log)`));
         }
-        descriptions.push({ appId: job.appId, text });
+        descriptions.push(failed ? { appId: job.appId, text, failed } : { appId: job.appId, text });
       }
 
       // 1b. Read the brand from the code (D-023): same folder rule, no tools.

@@ -163,6 +163,12 @@ export type ThreatLevel = "high" | "medium" | "low";
 /** Write-up parts as Haiku sends them: text up to 300 characters; `level` for threat only. */
 export type PartsOut = Partial<Record<PartName, { text: string; sourceUrl: string | null; level?: ThreatLevel }>>;
 
+/**
+ * Why the worker couldn't start an asked-for job (D-048): none of the app's linked folders is on this computer, or its
+ * folder has none of the files the job reads. Plugins before 0.12.4 send none.
+ */
+export type JobSkip = "no_folder" | "no_files";
+
 /** Competitor work for the Mac's worker (Haiku runs on the Mac, D-006). */
 export type KnowledgeWork = {
   // Status draft, at most 3. `description`: the app's own, for threat and positioning (null: write factual parts only).
@@ -184,10 +190,10 @@ export type KnowledgeResults = {
   // Offered drafts Haiku couldn't write (at most 3); the server offers them again after a day.
   failedDrafts: string[];
   refresh: { appId: string; changes: { competitorId: string; part: FactualPart | null; text: string; sourceUrl: string }[] } | null;
-  // null = failed; the request is cleared either way.
-  descriptions: { appId: string; text: string | null }[];
+  // null = failed; the request is cleared either way. `failed`: why, when it is known before Haiku runs (D-048).
+  descriptions: { appId: string; text: string | null; failed?: JobSkip }[];
   // Proposed brand records (logos as data URLs), waiting for a person to accept. null = failed; the request clears either way.
-  brandDrafts: { appId: string; assets: DesignRecord[] | null }[];
+  brandDrafts: { appId: string; assets: DesignRecord[] | null; failed?: JobSkip }[];
   finds: { appId: string; competitors: { name: string; url: string; parts: PartsOut }[] | null }[];
   positioning: { appId: string; changes: { competitorId: string; part: "threat" | "positioning"; text: string; level?: ThreatLevel }[] | null }[];
 };
