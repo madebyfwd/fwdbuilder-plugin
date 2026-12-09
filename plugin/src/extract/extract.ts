@@ -142,7 +142,9 @@ export async function extractChunk(
 
   const records: ExtractedRecords = {
     items: keep(raw.items).map((r) => ({ title: scrub(r.title), reason: scrub(r.reason), quote: quote(r.quote) })),
-    questions: keep(raw.questions).map((r) => ({ text: scrub(r.text), quote: quote(r.quote) })),
+    questions: keep(raw.questions).map((r) => ({
+      text: scrub(r.text), quote: quote(r.quote), kind: r.kind === "product" ? "product" as const : "technical" as const,
+    })),
     decisions: keep(raw.decisions).map((r) => ({
       text: scrub(r.text), why: scrub(r.why), optionsConsidered: opt(r.optionsConsidered), quote: quote(r.quote),
     })),

@@ -1,7 +1,7 @@
 import type { Chunk } from "../chunk.ts";
 import type { ContextResponse, DesignRecord, ExtractedRecords } from "../contract.ts";
 
-export const PROMPT_VERSION = "v7";
+export const PROMPT_VERSION = "v8";
 export const MODEL = "haiku";
 
 export type ExtractMode = "all" | "knowledge" | "design";
@@ -31,7 +31,7 @@ const list = (items: object) => ({ type: "array", items });
 
 export const EXTRACTION_SCHEMA: object = obj({
   items: list(obj({ title: str, reason: str, quote: str })),
-  questions: list(obj({ text: str, quote: str })),
+  questions: list(obj({ text: str, quote: str, kind: { enum: ["product", "technical"] } })),
   decisions: list(obj({ text: str, why: str, optionsConsidered: { type: ["string", "null"] }, quote: str })),
   closedItems: list(obj({ ref: str, quote: str })),
   answeredQuestions: list(obj({
@@ -70,6 +70,7 @@ questions: open product, technical or business choices that need a person's deci
 - Never routine confirmations ("want me to also update the tests?", "shall I commit?"), permission prompts, clarifications about the current task, or questions answered later in the same stretch.
 - Prefer 0 to 2 questions.
 - text: the question, in one sentence.
+- kind: "product" when someone who does not read code could answer it (what users see, wording, pricing, priorities, who it is for); "technical" when it needs the code or the architecture (libraries, data model, performance, how to build it). When unsure, use technical.
 
 decisions: a real choice that was made and that future sessions should remember (a product rule, an architecture or library choice, a trade-off).
 - Not small implementation details, and not every "ok" to a proposal.

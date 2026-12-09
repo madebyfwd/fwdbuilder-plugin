@@ -92,7 +92,8 @@ export async function writeTodayDraft(
       writeUpdateFailedAt(MARKER, now);
       return;
     }
-    await api.saveTodayDraft({ date: input.date, ...picks });
+    // A team workspace's input names it; the draft goes back to that workspace.
+    await api.saveTodayDraft({ date: input.date, ...picks, ...(input.companyId ? { companyId: input.companyId } : {}) });
     writeUpdateFailedAt(MARKER, null);
   } catch (e) {
     if (e instanceof ApiError && e.status === 409) return;

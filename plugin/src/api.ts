@@ -115,7 +115,11 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
     saveUpdate: async (p) => {
       await post("/api/apps/update", p);
     },
-    todayDraftInput: () => post("/api/today/draft-input", {}) as Promise<TodayDraftInputResponse>,
+    // A server older than 0.13.0 refuses the workspaces ask (400): ask once more the old way (the personal paragraph).
+    todayDraftInput: () => post("/api/today/draft-input", { workspaces: true }).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 400) return post("/api/today/draft-input", {});
+      throw e;
+    }) as Promise<TodayDraftInputResponse>,
     saveTodayDraft: async (p) => {
       await post("/api/today/draft", p);
     },

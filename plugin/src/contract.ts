@@ -58,7 +58,7 @@ export type DesignRecord = { kind: DesignKind; label: string; value: string; rep
 
 export type ExtractedRecords = {
   items: { title: string; reason: string; quote: string }[];
-  questions: { text: string; quote: string }[];
+  questions: { text: string; quote: string; kind?: "product" | "technical" }[];
   decisions: { text: string; why: string; optionsConsidered: string | null; quote: string }[];
   // The quote that proved a close or answer stays on the machine; only a decision keeps its quote.
   closedItems: { id: string }[];
@@ -144,9 +144,17 @@ export type UpdatePayload = { appId: string; text: string; at: string }; // at: 
 
 /** The morning draft (D-039, step 2): whether today's plan is due, and the items Haiku may pick from. */
 export type TodayDraftCandidate = { id: string; title: string; app: string; why: "yesterday" | "in_progress" | "added" | "next" };
-export type TodayDraftInputResponse = { due: false } | { due: true; date: string; focus: string | null; candidates: TodayDraftCandidate[] };
-/** Haiku's picks: at most 10 candidate ids in order, and a short paragraph (at most 1200 characters) with [[id]] references to them. */
-export type TodayDraftPayload = { date: string; itemIds: string[]; note: string | null };
+/** `companyId`: the workspace the draft is for, when the plugin asked for every workspace (0.13.0+). */
+export type TodayDraftInputResponse =
+  | { due: false }
+  | { due: true; date: string; focus: string | null; candidates: TodayDraftCandidate[]; companyId?: string };
+/** `workspaces`: draft for the person's team workspaces too, not only the personal one (0.13.0+). */
+export type TodayDraftInputPayload = { workspaces?: true };
+/**
+ * Haiku's picks: at most 10 candidate ids in order, and a short paragraph (at most 1200 characters) with [[id]] references
+ * to them. `companyId`: the input's, sent back (none: the personal workspace).
+ */
+export type TodayDraftPayload = { date: string; itemIds: string[]; note: string | null; companyId?: string };
 
 /** What a new session is told the app's knowledge holds (names only). null: Unsorted or unknown repo. */
 export type KnowledgeToc = {
@@ -240,7 +248,7 @@ export type SentBodies = {
   "/api/knowledge/work": EmptyPayload;
   "/api/knowledge/results": KnowledgeResults;
   "/api/items/from-session": AddItemPayload;
-  "/api/today/draft-input": EmptyPayload;
+  "/api/today/draft-input": TodayDraftInputPayload;
   "/api/today/draft": TodayDraftPayload;
 };
 export type SentRoute = keyof SentBodies;
