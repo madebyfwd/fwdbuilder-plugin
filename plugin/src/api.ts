@@ -1,4 +1,4 @@
-import type { AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, TodayDraftInputResponse, TodayDraftPayload } from "./contract.ts";
+import type { AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult } from "./contract.ts";
 import { isSpaceFullReply } from "./cap.ts";
 import { recordSent } from "./sent-log.ts";
 import { postBlock, recordFailedPost, recordRefusedToken, resolveApi, type Blocked } from "./auth.ts";
@@ -11,9 +11,9 @@ export type FwdApi = {
   repoSync(p: RepoSyncPayload): Promise<RepoSyncResponse>;
   updateInput(p: Placement): Promise<UpdateInputResponse>;
   saveUpdate(p: UpdatePayload): Promise<void>;
-  /** The morning draft (D-039, step 2): is today's plan due, and from which items. */
-  todayDraftInput(): Promise<TodayDraftInputResponse>;
-  saveTodayDraft(p: TodayDraftPayload): Promise<void>;
+  /** The roadmap check: is one due (personal first, then team workspaces), and what Haiku looks at. */
+  roadmapCheckInput(): Promise<RoadmapCheckInput>;
+  saveRoadmapCheck(r: RoadmapCheckResult): Promise<void>;
   signal(s: SessionSignal, timeoutMs?: number): Promise<void>;
   /** Tells fwdbuilder the person's GitHub login (used only when they haven't set one). */
   githubHint(login: string, timeoutMs?: number): Promise<void>;
@@ -115,13 +115,13 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
     saveUpdate: async (p) => {
       await post("/api/apps/update", p);
     },
-    // A server older than 0.13.0 refuses the workspaces ask (400): ask once more the old way (the personal paragraph).
-    todayDraftInput: () => post("/api/today/draft-input", { workspaces: true }).catch((e: unknown) => {
-      if (e instanceof ApiError && e.status === 400) return post("/api/today/draft-input", {});
+    // A server without the route (an older one) answers 404: nothing is due.
+    roadmapCheckInput: () => post("/api/roadmap-check/input", { workspaces: true, teamGoals: true }).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 404) return { due: false };
       throw e;
-    }) as Promise<TodayDraftInputResponse>,
-    saveTodayDraft: async (p) => {
-      await post("/api/today/draft", p);
+    }) as Promise<RoadmapCheckInput>,
+    saveRoadmapCheck: async (r) => {
+      await post("/api/roadmap-check", r);
     },
     ingest: (p) => post("/api/ingest", p) as Promise<IngestResponse>,
     signal: async (s, timeoutMs = 1500) => {

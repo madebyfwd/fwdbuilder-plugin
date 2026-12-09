@@ -6,6 +6,8 @@ This plugin watches your Claude Code sessions and picks out what matters: what's
 
 **Transcripts never leave your computer.** The plugin reads them on your computer, with your own Claude login, and sends only the records it extracts: short quotes with secrets removed, repo names and folders, branch names and commit subjects. See exactly what is sent: https://fwdbuilder.com/what-we-send
 
+**Roadmap check.** After a session, when something changed (a goal, your focus or the roadmap) and at most every 10 minutes, the plugin asks Claude Haiku, on your computer and with your own Claude login, to check your goals against your focus and the app's roadmap, and to keep each app's Next short. Only its short answer is sent back.
+
 ## Install
 
 Works on a Mac and on Windows. You need Claude Code and Node.js 22.18 or later; on Windows, install Claude Code with its Windows installer (`irm https://claude.ai/install.ps1 | iex` in PowerShell), not npm.

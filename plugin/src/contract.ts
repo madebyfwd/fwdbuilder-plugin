@@ -142,19 +142,47 @@ export type UpdateInputResponse =
 
 export type UpdatePayload = { appId: string; text: string; at: string }; // at: ISO
 
-/** The morning draft (D-039, step 2): whether today's plan is due, and the items Haiku may pick from. */
-export type TodayDraftCandidate = { id: string; title: string; app: string; why: "yesterday" | "in_progress" | "added" | "next" };
-/** `companyId`: the workspace the draft is for, when the plugin asked for every workspace (0.13.0+). */
-export type TodayDraftInputResponse =
-  | { due: false }
-  | { due: true; date: string; focus: string | null; candidates: TodayDraftCandidate[]; companyId?: string };
-/** `workspaces`: draft for the person's team workspaces too, not only the personal one (0.13.0+). */
-export type TodayDraftInputPayload = { workspaces?: true };
 /**
- * Haiku's picks: at most 10 candidate ids in order, and a short paragraph (at most 1200 characters) with [[id]] references
- * to them. `companyId`: the input's, sent back (none: the personal workspace).
+ * The roadmap check (Today redesign): is it due, and if so what Haiku looks at. Per app: the person's goals, all of Next (`placed`:
+ * put there by hand in the last 7 days; `protected`: Haiku may not move it down) and the top of Later. Text is capped at 200.
  */
-export type TodayDraftPayload = { date: string; itemIds: string[]; note: string | null; companyId?: string };
+export type RoadmapCheckInput = { due: false } | {
+  due: true;
+  /** The workspace it is for (sent only when the post asked for `workspaces`); send it back with the result. */
+  companyId?: string;
+  /**
+   * A team goals check (asked for with `teamGoals`): this Mac checks the goals of teammates who use fwdbuilder only in the
+   * browser, each against its owner's own focus (`goals[].focus`). Only goal states and links come back: no order, no moves.
+   */
+  team?: true;
+  focus: string | null;
+  apps: {
+    appId: string; name: string; size: number;
+    /** `focus`: the goal owner's own written focus (team goals check only; null: none). Without it, the top-level focus. */
+    goals: { id: string; text: string; itemId: string | null; focus?: string | null }[];
+    /** Next and the top of Later: empty on an app whose roadmap the person's goals don't steer (only their goals are judged there). */
+    next: { id: string; title: string; reason: string; placed: boolean; protected: boolean }[];
+    later: { id: string; title: string; reason: string }[];
+  }[];
+};
+/**
+ * `workspaces`: check the person's team workspaces too, not only the personal one. `teamGoals`: this plugin can run a team
+ * goals check (plugins before it never get one).
+ */
+export type RoadmapCheckInputPayload = { workspaces?: true; teamGoals?: true };
+/**
+ * Haiku's check: a one-line summary, per goal whether it fits the focus (and the item it belongs with, if another),
+ * and per app the Next order and what to move down or up, each with a short why (at most 200 characters).
+ */
+export type RoadmapCheckResult = {
+  /** The input's companyId, sent back (none: the personal workspace). */
+  companyId?: string;
+  /** Sent back when the input was a team goals check. */
+  team?: true;
+  summary: string | null;
+  goals: { id: string; fitsFocus: boolean | null; why: string; itemId?: string }[];
+  apps: { appId: string; order: string[]; down: { id: string; why: string }[]; up: { id: string; why: string }[] }[];
+};
 
 /** What a new session is told the app's knowledge holds (names only). null: Unsorted or unknown repo. */
 export type KnowledgeToc = {
@@ -248,7 +276,7 @@ export type SentBodies = {
   "/api/knowledge/work": EmptyPayload;
   "/api/knowledge/results": KnowledgeResults;
   "/api/items/from-session": AddItemPayload;
-  "/api/today/draft-input": TodayDraftInputPayload;
-  "/api/today/draft": TodayDraftPayload;
+  "/api/roadmap-check/input": RoadmapCheckInputPayload;
+  "/api/roadmap-check": RoadmapCheckResult;
 };
 export type SentRoute = keyof SentBodies;
