@@ -56,9 +56,16 @@ export type FindingRecord = {
 export type DesignKind = "logo" | "colour" | "font" | "board";
 export type DesignRecord = { kind: DesignKind; label: string; value: string; repoPath: string | null; quote: string };
 
+/**
+ * The lines under a question that waits on someone (D-059): what led to it, the intent, the recommendation and where
+ * to look. The question's own text says what they approve or decide. A line nobody stated is null. Plugins before
+ * prompt v9 send no brief.
+ */
+export type QuestionBrief = { ledTo: string | null; intent: string | null; recommendation: string | null; lookAt: string | null };
+
 export type ExtractedRecords = {
   items: { title: string; reason: string; quote: string }[];
-  questions: { text: string; quote: string; kind?: "product" | "technical" }[];
+  questions: { text: string; quote: string; kind?: "product" | "technical"; brief?: QuestionBrief | null }[];
   decisions: { text: string; why: string; optionsConsidered: string | null; quote: string }[];
   // The quote that proved a close or answer stays on the machine; only a decision keeps its quote.
   closedItems: { id: string }[];

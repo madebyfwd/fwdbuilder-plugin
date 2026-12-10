@@ -1,7 +1,7 @@
 import type { Chunk } from "../chunk.ts";
 import type { ContextResponse, DesignRecord, ExtractedRecords } from "../contract.ts";
 
-export const PROMPT_VERSION = "v8";
+export const PROMPT_VERSION = "v9";
 export const MODEL = "haiku";
 
 export type ExtractMode = "all" | "knowledge" | "design";
@@ -31,7 +31,10 @@ const list = (items: object) => ({ type: "array", items });
 
 export const EXTRACTION_SCHEMA: object = obj({
   items: list(obj({ title: str, reason: str, quote: str })),
-  questions: list(obj({ text: str, quote: str, kind: { enum: ["product", "technical"] } })),
+  questions: list(obj({
+    text: str, quote: str, kind: { enum: ["product", "technical"] },
+    brief: obj({ ledTo: str, intent: str, recommendation: str, lookAt: str }),
+  })),
   decisions: list(obj({ text: str, why: str, optionsConsidered: { type: ["string", "null"] }, quote: str })),
   closedItems: list(obj({ ref: str, quote: str })),
   answeredQuestions: list(obj({
@@ -71,6 +74,11 @@ questions: open product, technical or business choices that need a person's deci
 - Prefer 0 to 2 questions.
 - text: the question, in one sentence.
 - kind: "product" when someone who does not read code could answer it (what users see, wording, pricing, priorities, who it is for); "technical" when it needs the code or the architecture (libraries, data model, performance, how to build it). When unsure, use technical.
+- brief: four short lines that let the person decide without reading the session. Each is one plain sentence under 25 words, or "" when this stretch doesn't say it. Never guess.
+  - ledTo: what led to the question (the problem, request or finding behind it).
+  - intent: what the choice is meant to achieve.
+  - recommendation: the option the assistant recommended and why, in a few words, or "" if it recommended none.
+  - lookAt: where to look before deciding (a page, screen, pull request, document or link named in the stretch), or "".
 
 decisions: a real choice that was made and that future sessions should remember (a product rule, an architecture or library choice, a trade-off).
 - Not small implementation details, and not every "ok" to a proposal.

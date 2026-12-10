@@ -1,6 +1,6 @@
 import type { ClaudeRunner, ExtractResult } from "../adapter.ts";
 import type { Chunk } from "../chunk.ts";
-import type { ContextResponse, DesignRecord, ExtractedRecords } from "../contract.ts";
+import type { ContextResponse, DesignRecord, ExtractedRecords, QuestionBrief } from "../contract.ts";
 import { capQuote, quoteFound, scrub } from "../scrub.ts";
 import { buildPrompt, EXTRACTION_SCHEMA } from "./prompt.ts";
 import type { ExtractMode, RawExtraction } from "./prompt.ts";
@@ -88,6 +88,15 @@ export async function extractChunk(
     ref && ref.startsWith(prefix) ? refs.get(ref) ?? null : null;
   // Trimmed before the cut, so leading spaces can't leave a blank topic or summary.
   const line = (s: string, n: number) => scrub(s).trim().slice(0, n).trim();
+  // A question's brief (D-059): each line capped at 300 characters (the server's limit); "" or a missing line is
+  // null, and a brief with no line at all is null.
+  const briefLine = (s: unknown) => (typeof s === "string" ? line(s, 300) || null : null);
+  const briefOf = (b: unknown): QuestionBrief | null => {
+    if (typeof b !== "object" || b === null) return null;
+    const r = b as Record<string, unknown>;
+    const brief = { ledTo: briefLine(r.ledTo), intent: briefLine(r.intent), recommendation: briefLine(r.recommendation), lookAt: briefLine(r.lookAt) };
+    return Object.values(brief).some((v) => v !== null) ? brief : null;
+  };
   // Checked after scrubbing: a redaction can make a URL longer.
   const web = (u: string) => /^https?:\/\//i.test(u) && u.length <= 500;
   // The server rejects a whole payload for a blank topic, more than 10 findings, a source over 500 characters
@@ -144,6 +153,7 @@ export async function extractChunk(
     items: keep(raw.items).map((r) => ({ title: scrub(r.title), reason: scrub(r.reason), quote: quote(r.quote) })),
     questions: keep(raw.questions).map((r) => ({
       text: scrub(r.text), quote: quote(r.quote), kind: r.kind === "product" ? "product" as const : "technical" as const,
+      brief: briefOf(r.brief),
     })),
     decisions: keep(raw.decisions).map((r) => ({
       text: scrub(r.text), why: scrub(r.why), optionsConsidered: opt(r.optionsConsidered), quote: quote(r.quote),

@@ -11,13 +11,16 @@ fwdbuilder reads this session afterwards to build a short list of what is next, 
 
 - Something deferred ("later", "next slice", "out of scope for now"):
   **Next:** <what to do, as an imperative>
-- A choice you need from the user:
-  **Question:** <the choice and the options>
+- A choice you need from the user: **Question:** <the choice and the options>, then up to four short lines under it, so they can decide without reading the session (leave out any you don't know):
+  - **What led to it:** <the problem, request or finding behind it>
+  - **Intent:** <what the choice is meant to achieve>
+  - **Recommendation:** <the option you recommend, and why in a few words>
+  - **Where to look:** <the page, pull request, document or link to check first>
 - A choice that was just made:
   **Decided:** <what>, because <why>
 - Something you found that took real work (research, a comparison, a cost estimate): **Finding:** <topic>: <conclusion> (source)
 
-Use them only for real product, technical or business matters, not routine asks or permission prompts. Keep each to one or two lines. At most a few per reply, only for things the team would want on a list later; if in doubt, leave it out. Don't repeat labels in a final summary.
+Use them only for real product, technical or business matters, not routine asks or permission prompts. Keep each to one or two lines (a question's four lines under it aside). At most a few per reply, only for things the team would want on a list later; if in doubt, leave it out. Don't repeat labels in a final summary.
 
 ## Adding to the roadmap
 
