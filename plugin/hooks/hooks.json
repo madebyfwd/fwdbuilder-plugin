@@ -12,6 +12,11 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/knowledge-hook.ts\"",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/plan-hook.ts\"",
+            "timeout": 5
           }
         ]
       }

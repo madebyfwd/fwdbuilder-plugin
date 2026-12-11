@@ -191,6 +191,29 @@ export type RoadmapCheckResult = {
   apps: { appId: string; order: string[]; down: { id: string; why: string }[]; up: { id: string; why: string }[] }[];
 };
 
+/**
+ * The day's plan (D-062): is one due for this person today (their first session of the day), and what Haiku picks from: the
+ * open questions waiting on them (oldest first), their goals not done yet, and the top of Next in their active apps.
+ */
+export type DayPlanInput = { due: false } | {
+  due: true;
+  /** The workspace it is for; send it back with the plan (none: the personal workspace). */
+  companyId?: string;
+  /** The person's local day, `YYYY-MM-DD`; send it back with the plan. */
+  day: string;
+  focus: string | null;
+  questions: { id: string; app: string; text: string; waitedDays: number; recommendation: string | null }[];
+  goals: { id: string; app: string; text: string; offFocus: boolean }[];
+  next: { id: string; app: string; title: string; reason: string }[];
+};
+/** Haiku's plan: at most five steps in order, each one of the input's questions, goals or items with why now, and a line on the order. */
+export type DayPlanResult = {
+  companyId?: string;
+  day: string;
+  lead: string | null;
+  steps: { kind: "question" | "goal" | "item"; id: string; why: string }[];
+};
+
 /** What a new session is told the app's knowledge holds (names only). null: Unsorted or unknown repo. */
 export type KnowledgeToc = {
   appName: string; topics: { topic: string; old: boolean }[]; moreTopics: number;
@@ -285,5 +308,7 @@ export type SentBodies = {
   "/api/items/from-session": AddItemPayload;
   "/api/roadmap-check/input": RoadmapCheckInputPayload;
   "/api/roadmap-check": RoadmapCheckResult;
+  "/api/day-plan/input": EmptyPayload;
+  "/api/day-plan": DayPlanResult;
 };
 export type SentRoute = keyof SentBodies;

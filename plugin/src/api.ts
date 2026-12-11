@@ -1,4 +1,4 @@
-import type { AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult } from "./contract.ts";
+import type { AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult } from "./contract.ts";
 import { isSpaceFullReply } from "./cap.ts";
 import { recordSent } from "./sent-log.ts";
 import { postBlock, recordFailedPost, recordRefusedToken, resolveApi, type Blocked } from "./auth.ts";
@@ -14,6 +14,9 @@ export type FwdApi = {
   /** The roadmap check: is one due (personal first, then team workspaces), and what Haiku looks at. */
   roadmapCheckInput(): Promise<RoadmapCheckInput>;
   saveRoadmapCheck(r: RoadmapCheckResult): Promise<void>;
+  /** The day's plan (D-062): is one due today, and what Haiku picks from. */
+  dayPlanInput(): Promise<DayPlanInput>;
+  saveDayPlan(p: DayPlanResult): Promise<void>;
   signal(s: SessionSignal, timeoutMs?: number): Promise<void>;
   /** Tells fwdbuilder the person's GitHub login (used only when they haven't set one). */
   githubHint(login: string, timeoutMs?: number): Promise<void>;
@@ -122,6 +125,14 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
     }) as Promise<RoadmapCheckInput>,
     saveRoadmapCheck: async (r) => {
       await post("/api/roadmap-check", r);
+    },
+    // A server without the route (an older one) answers 404: nothing is due.
+    dayPlanInput: () => post("/api/day-plan/input", {}, 10_000).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 404) return { due: false };
+      throw e;
+    }) as Promise<DayPlanInput>,
+    saveDayPlan: async (p) => {
+      await post("/api/day-plan", p);
     },
     ingest: (p) => post("/api/ingest", p) as Promise<IngestResponse>,
     signal: async (s, timeoutMs = 1500) => {
