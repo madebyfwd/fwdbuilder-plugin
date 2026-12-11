@@ -15,7 +15,7 @@ export type FwdApi = {
   roadmapCheckInput(): Promise<RoadmapCheckInput>;
   saveRoadmapCheck(r: RoadmapCheckResult): Promise<void>;
   /** The day's plan (D-062): is one due today, and what Haiku picks from. */
-  dayPlanInput(): Promise<DayPlanInput>;
+  dayPlanInput(promptVersion: number): Promise<DayPlanInput>;
   saveDayPlan(p: DayPlanResult): Promise<void>;
   signal(s: SessionSignal, timeoutMs?: number): Promise<void>;
   /** Tells fwdbuilder the person's GitHub login (used only when they haven't set one). */
@@ -127,7 +127,7 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
       await post("/api/roadmap-check", r);
     },
     // A server without the route (an older one) answers 404: nothing is due.
-    dayPlanInput: () => post("/api/day-plan/input", {}, 10_000).catch((e: unknown) => {
+    dayPlanInput: (promptVersion) => post("/api/day-plan/input", { promptVersion }, 10_000).catch((e: unknown) => {
       if (e instanceof ApiError && e.status === 404) return { due: false };
       throw e;
     }) as Promise<DayPlanInput>,

@@ -206,10 +206,14 @@ export type DayPlanInput = { due: false } | {
   goals: { id: string; app: string; text: string; offFocus: boolean }[];
   next: { id: string; app: string; title: string; reason: string }[];
 };
+/** `promptVersion`: the plugin's plan prompt; a plan an older one wrote today is due again (none: 1, plugin 0.16). */
+export type DayPlanInputPayload = { promptVersion?: number };
 /** Haiku's plan: at most five steps in order, each one of the input's questions, goals or items with why now, and a line on the order. */
 export type DayPlanResult = {
   companyId?: string;
   day: string;
+  /** The plugin's plan prompt version: a plan an older prompt wrote is written again by a newer one. */
+  promptVersion?: number;
   lead: string | null;
   steps: { kind: "question" | "goal" | "item"; id: string; why: string }[];
 };
@@ -308,7 +312,7 @@ export type SentBodies = {
   "/api/items/from-session": AddItemPayload;
   "/api/roadmap-check/input": RoadmapCheckInputPayload;
   "/api/roadmap-check": RoadmapCheckResult;
-  "/api/day-plan/input": EmptyPayload;
+  "/api/day-plan/input": DayPlanInputPayload;
   "/api/day-plan": DayPlanResult;
 };
 export type SentRoute = keyof SentBodies;
