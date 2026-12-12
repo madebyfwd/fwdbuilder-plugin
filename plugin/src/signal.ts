@@ -14,7 +14,7 @@ const STATUS: Record<string, SignalStatus> = {
   SessionStart: "idle",
   UserPromptSubmit: "running",
   Notification: "waiting", // idle_prompt is handled below
-  PostToolUse: "running", // a tool ran, so any permission prompt was answered; sent only when the last status was not running
+  PostToolUse: "running", // a tool ran, so any permission prompt was answered; sent only when the last status was not running, or every 10 min
   Stop: "idle",
   SessionEnd: "ended",
 };
@@ -33,6 +33,9 @@ export function itermPane(env: Record<string, string | undefined> = process.env)
   const id = env.ITERM_SESSION_ID?.split(":").at(-1)?.trim() ?? "";
   return PANE_UUID.test(id) ? id.toUpperCase() : null;
 }
+
+/** A session that keeps working says so again this often. */
+const RUNNING_AGAIN_MS = 10 * 60_000;
 
 /** Hooks have 5 s in all; each git call on the hook path gets 1 s. */
 export const HOOK_GIT_TIMEOUT_MS = 1000;
@@ -89,7 +92,8 @@ export function signalFromHook(
 
 /**
  * Builds the signal for a hook payload, remembers its repo and posts it, then records what was sent in the session's
- * status file. PostToolUse posts only when the last status sent was not running, and does no git call otherwise.
+ * status file. PostToolUse posts only when the last status sent was not running or is 10 minutes old (the app takes a
+ * session that said nothing for 30 minutes as gone quiet, D-063), and does no git call otherwise.
  * Failures are logged, never thrown.
  */
 export async function sendSignal(input: unknown, source: string): Promise<void> {
@@ -97,7 +101,7 @@ export async function sendSignal(input: unknown, source: string): Promise<void> 
     const i = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
     const sessionId = isSessionId(i.session_id) ? i.session_id : null;
     const last = sessionId ? readLastStatus(sessionId) : null;
-    if (i.hook_event_name === "PostToolUse" && last?.status === "running") return;
+    if (i.hook_event_name === "PostToolUse" && last?.status === "running" && Date.now() - Date.parse(last.at) < RUNNING_AGAIN_MS) return;
     // Once per session: status files of sessions not seen for 7 days go.
     if (i.hook_event_name === "SessionStart") cleanupStatusFiles();
     const isPrompt = i.hook_event_name === "UserPromptSubmit";
