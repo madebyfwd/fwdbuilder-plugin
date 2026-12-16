@@ -1,3 +1,4 @@
+import "../src/cloud-proxy.ts";
 import { createApi } from "../src/api.ts";
 import { runDayPlan } from "../src/day-plan.ts";
 import { log } from "../src/state.ts";

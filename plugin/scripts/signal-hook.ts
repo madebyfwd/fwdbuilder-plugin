@@ -1,3 +1,4 @@
+import "../src/cloud-proxy.ts";
 import { sendSignal } from "../src/signal.ts";
 import { readStdin } from "../src/stdin.ts";
 import { log } from "../src/state.ts";

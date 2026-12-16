@@ -1,3 +1,4 @@
+import "../src/cloud-proxy.ts";
 import fs from "node:fs";
 import { claudeCodeAdapter } from "../src/claude-code/adapter.ts";
 import type { SessionFile } from "../src/claude-code/sessions.ts";

@@ -35,20 +35,10 @@ It opens app.fwdbuilder.com in your browser. Check that the page shows this comp
 
 Sessions you start from the Claude app or claude.ai run in a fresh container each time, so they can't run `/fwdbuilder:connect`. Two steps instead:
 
-1. In your app's repo, add the plugin to `.claude/settings.json` and commit it:
-
-```json
-{
-  "extraKnownMarketplaces": {
-    "fwdbuilder": { "source": { "source": "github", "repo": "madebyfwd/fwdbuilder-plugin" } }
-  },
-  "enabledPlugins": { "fwdbuilder@fwdbuilder": true }
-}
-```
-
+1. Add the plugin to your Claude account, once for all your repos: on [claude.ai/customize/plugins](https://claude.ai/customize/plugins), choose Add, then Add marketplace, enter `madebyfwd/fwdbuilder-plugin`, and add fwdbuilder. (Cloud sessions don't load a marketplace named in a repo's `.claude/settings.json`.)
 2. In fwdbuilder, open Settings, then Connected Macs, and click Add a cloud key. Save the key as a network secret on your Claude cloud environment: host `app.fwdbuilder.com`, sent as `Authorization: Bearer`. You can also ask Claude, in a cloud session, to save your fwdbuilder cloud key: it opens a form where you paste it. The key never goes in your repo.
 
-Until fwdbuilder accepts your key, a cloud session sends only an empty check, so someone who opens your repo without a fwdbuilder key sends nothing about their session. A key saved mid-session is picked up within about a minute of use.
+Until fwdbuilder accepts your key, a cloud session sends only an empty check, so someone who has the plugin but no fwdbuilder key sends nothing about their session. A key saved mid-session is picked up within about a minute of use. A plugin added mid-session needs a new session.
 
 What shipped, and work you ask for on the Competitors and Design pages, still come from your own computer, not from cloud sessions.
 

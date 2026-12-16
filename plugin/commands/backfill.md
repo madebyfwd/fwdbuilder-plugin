@@ -7,7 +7,7 @@ allowed-tools: Bash(node:*)
 Fill fwdbuilder from this computer's past Claude sessions. It reads each past session here, has Haiku extract records with the person's own Claude login, and sends only those records to their fwdbuilder space. It can take from a few minutes to much longer with many sessions, which is more than a Bash call can wait, so run this command with the Bash tool with `run_in_background` set to true:
 
 ```
-node "${CLAUDE_PLUGIN_ROOT}/bin/backfill.ts" $ARGUMENTS
+node "${CLAUDE_PLUGIN_ROOT}/scripts/backfill.ts" $ARGUMENTS
 ```
 
 Before running it, tell the person in one line: it runs in the background with their own Claude login, and they can keep working.

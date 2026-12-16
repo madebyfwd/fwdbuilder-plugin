@@ -11,9 +11,9 @@ import { fwdHome } from "../src/state.ts";
 
 // /fwdbuilder:connect (spec §5.5), like signing in on a TV: ask fwdbuilder for a short code, open its approval page in
 // the browser, check every 3 s for up to 9.5 minutes, then save the token in ~/.fwdbuilder/auth.json (0600).
-//   node bin/connect.ts                  connect to fwdbuilder.com
-//   node bin/connect.ts --url <address>  connect to another fwdbuilder (it must pass the host rules)
-//   node bin/connect.ts --local          post to the fwdbuilder running on this computer (http://localhost:3100), no token
+//   node scripts/connect.ts                  connect to fwdbuilder.com
+//   node scripts/connect.ts --url <address>  connect to another fwdbuilder (it must pass the host rules)
+//   node scripts/connect.ts --local          post to the fwdbuilder running on this computer (http://localhost:3100), no token
 
 /** Every 3 s is 20 polls a minute, well under the server's 60 a minute per address (friends may share one). */
 const POLL_MS = 3_000;

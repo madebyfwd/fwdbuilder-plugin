@@ -1,3 +1,4 @@
+import "../src/cloud-proxy.ts";
 import { fileURLToPath } from "node:url";
 import { createApi } from "../src/api.ts";
 import { gitPlacement } from "../src/claude-code/git.ts";

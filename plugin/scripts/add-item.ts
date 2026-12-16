@@ -1,3 +1,4 @@
+import "../src/cloud-proxy.ts";
 import { ApiUnavailable, createApi } from "../src/api.ts";
 import { gitPlacement } from "../src/claude-code/git.ts";
 import { describeAddItem, parseAddItemArgs, parseAddItemJson } from "../src/add-item.ts";
