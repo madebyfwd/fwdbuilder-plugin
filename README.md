@@ -31,6 +31,29 @@ In Claude Code, run:
 
 It opens app.fwdbuilder.com in your browser. Check that the page shows this computer's name, then click Approve. Your sessions start showing up in your space.
 
+## Claude Code in the cloud
+
+Sessions you start from the Claude app or claude.ai run in a fresh container each time, so they can't run `/fwdbuilder:connect`. Two steps instead:
+
+1. In your app's repo, add the plugin to `.claude/settings.json` and commit it:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "fwdbuilder": { "source": { "source": "github", "repo": "madebyfwd/fwdbuilder-plugin" } }
+  },
+  "enabledPlugins": { "fwdbuilder@fwdbuilder": true }
+}
+```
+
+2. In fwdbuilder, open Settings, then Connected Macs, and click Add a cloud key. Save the key as a network secret on your Claude cloud environment: host `app.fwdbuilder.com`, sent as `Authorization: Bearer`. You can also ask Claude, in a cloud session, to save your fwdbuilder cloud key: it opens a form where you paste it. The key never goes in your repo.
+
+Until fwdbuilder accepts your key, a cloud session sends only an empty check, so someone who opens your repo without a fwdbuilder key sends nothing about their session. A key saved mid-session is picked up within about a minute of use.
+
+What shipped, and work you ask for on the Competitors and Design pages, still come from your own computer, not from cloud sessions.
+
+Use a personal environment for this: every session on an environment sends its secrets, so on a shared one your teammates' sessions would post under your key.
+
 ## Update
 
 ```

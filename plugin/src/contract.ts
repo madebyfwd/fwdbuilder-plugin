@@ -296,6 +296,7 @@ export type EmptyPayload = Record<string, never>;
 export type SentBodies = {
   "/api/plugin/connect/start": ConnectStartPayload;
   "/api/plugin/connect/poll": ConnectPollPayload;
+  "/api/plugin/check": EmptyPayload;
   "/api/sessions/signal": SessionSignal;
   "/api/context": Placement;
   "/api/ingest": IngestPayload;

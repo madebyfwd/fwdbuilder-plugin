@@ -3,6 +3,7 @@ import path from "node:path";
 import type { ClaudeRunner, RunOptions } from "./adapter.ts";
 import type { FwdApi } from "./api.ts";
 import { firstFolder, readAppDocs } from "./app-docs.ts";
+import { isCloudSession } from "./auth.ts";
 import { runBrandDrafts } from "./brand-draft.ts";
 import type { FactualPart, JobSkip, KnowledgeResults, KnowledgeWork, PartName, PartsOut, ThreatLevel } from "./contract.ts";
 import { runClaude } from "./extract/run-claude.ts";
@@ -409,6 +410,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * The worker's competitor step: asks the server for work and runs, in order, the description draft, the brand read, the profile drafts, the
  * find, the positioning and one app's refresh, then posts what Haiku found. A job that fails is posted in its failed form so
  * its request clears. Runs at most once per 10 minutes (unless forced) and only one at a time. Never throws.
+ * Never from a cloud session (D-066): it holds one repo, so it would take another app's job from the Mac and fail it.
  */
 export async function runKnowledgeWork(
   api: Pick<FwdApi, "knowledgeWork" | "knowledgeResults">,
@@ -416,6 +418,7 @@ export async function runKnowledgeWork(
 ): Promise<KnowledgeRun> {
   const now = opts.now ?? new Date();
   const idle = (note: string): KnowledgeRun => ({ ran: false, drafts: 0, changes: 0, refreshed: null, note, jobs: [] });
+  if (isCloudSession()) return idle("this work runs on your own computer, not in a cloud session");
   try {
     if (!opts.force && now.getTime() - lastRunAt() < EVERY_MS) return idle("ran less than 10 minutes ago");
     const r = await withLock("knowledge", async (touch): Promise<KnowledgeRun> => {

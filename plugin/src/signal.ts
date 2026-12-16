@@ -1,7 +1,7 @@
 import type { Placement, SessionSignal, SignalStatus } from "./contract.ts";
 import { gitBranch, gitPlacement } from "./claude-code/git.ts";
 import { isSessionId, isTranscriptPathForSignal } from "./claude-code/paths.ts";
-import { remoteState, type RemoteState } from "./claude-code/remote.ts";
+import { cloudRemoteState, remoteState, type RemoteState } from "./claude-code/remote.ts";
 import { sessionName } from "./claude-code/name.ts";
 import { ApiUnavailable, createApi } from "./api.ts";
 import { cleanupStatusFiles, log, readLastStatus, rememberRepo, writeLastStatus } from "./state.ts";
@@ -47,7 +47,7 @@ export function signalFromHook(
   branchOf: (cwd: string) => string | null = (cwd) => gitBranch(cwd, HOOK_GIT_TIMEOUT_MS),
   now: () => Date = () => new Date(),
   firstPrompt = true,
-  remoteOf: (transcriptPath: string) => RemoteState = remoteState,
+  remoteOf: (transcriptPath: string) => RemoteState = (p) => cloudRemoteState() ?? remoteState(p),
   nameOf: (transcriptPath: string) => string | null = sessionName,
   paneOf: () => string | null = itermPane,
 ): SessionSignal | null {

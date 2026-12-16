@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { ClaudeRunner } from "./adapter.ts";
 import type { FwdApi } from "./api.ts";
+import { isCloudSession } from "./auth.ts";
 import type { RepoSyncPayload, RepoSyncResponse } from "./contract.ts";
 import { scanRepo, whyNoScan } from "./git-scan.ts";
 import { stripHomePaths } from "./paths.ts";
@@ -65,8 +66,12 @@ export type SyncResult = RepoSyncResponse & { reason?: SyncReason };
 
 export type SyncDeps = { api: FwdApi; runner?: ClaudeRunner; force?: boolean; sinceDays?: number; now?: Date };
 
-/** Scans one repo, summarizes the days that changed, and sends the result. */
+/**
+ * Scans one repo, summarizes the days that changed, and sends the result. Never from a cloud session (D-066): its fresh
+ * clone would replace the folder, unpushed count and branches the person's Mac reported. What it pushed shows at the Mac's next sync.
+ */
 export async function syncRepo(repoRoot: string, deps: SyncDeps): Promise<SyncResult | "skipped" | "locked"> {
+  if (isCloudSession()) return "skipped";
   const now = deps.now ?? new Date();
   const before = readTimes(repoRoot);
   if (!deps.force && ageMs(before.syncedAt, now) < THROTTLE_MS) return "skipped";

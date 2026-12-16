@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createApi } from "../src/api.ts";
-import { resolveApi } from "../src/auth.ts";
+import { isCloudSession, resolveApi } from "../src/auth.ts";
 import { knownRepos, log } from "../src/state.ts";
 import { discoverRepos } from "../src/discover.ts";
 import { syncRepo } from "../src/sync.ts";
@@ -15,6 +15,10 @@ const REASONS = {
 
 // Refreshes Shipped for every repo the plugin has seen. Always exits 0.
 async function main(): Promise<void> {
+  if (isCloudSession()) {
+    console.log("Shipped is read from git on your own computer, not in a cloud session. Run this there.");
+    return;
+  }
   const target = resolveApi();
   if (!target.ok) {
     console.log(target.reason === "not-connected" ? "This computer isn't connected to fwdbuilder. Run /fwdbuilder:connect first." : `Not posting: ${target.detail}.`);

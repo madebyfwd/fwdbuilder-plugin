@@ -79,6 +79,8 @@ type ConnState = {
   skipUntil?: number;
   /** Fingerprint of the address + token the server refused (401): posting stops until that changes. */
   refused?: string;
+  /** Fingerprint of the address + placeholder fwdbuilder accepted in this cloud session (D-066). */
+  cloudAccepted?: string;
   /** Local day (YYYY-MM-DD) "not connected" was last logged. */
   notConnectedDay?: string;
 };
@@ -209,6 +211,20 @@ export function checkApiUrl(url: string): { ok: true; base: string } | { ok: fal
   return { ok: false, detail: `${host} isn't ${DEFAULT_HOST} (name it in FWDBUILDER_ALLOW_HOST to allow it)` };
 }
 
+// ---- cloud sessions (D-065) ----
+
+/** A Claude Code cloud session: Claude Code sets CLAUDE_CODE_REMOTE to "true" there. */
+export const isCloudSession = (env: Record<string, string | undefined> = process.env): boolean => env.CLAUDE_CODE_REMOTE === "true";
+
+/**
+ * What a cloud session without auth.json sends as its token. The person saves their real cloud key once, as a network
+ * secret for app.fwdbuilder.com on their Claude cloud environment; the environment's proxy puts it in place of this
+ * placeholder, so the key never sits in the container. Until fwdbuilder accepts it, a cloud session sends only an empty
+ * key check (D-066), about once a minute while in use: a key saved after the session started is picked up, and someone without
+ * one sends nothing about their session.
+ */
+export const CLOUD_TOKEN_PLACEHOLDER = "fwdbuilder-cloud-key";
+
 export type Resolved =
   | { ok: true; base: string; token: string | null }
   | { ok: false; reason: "not-connected" | "refused-host"; detail: string };
@@ -216,23 +232,26 @@ export type Resolved =
 /**
  * Where to post: `explicit` (tests), else FWDBUILDER_API_URL, else auth.json's apiUrl, else not connected. The token
  * goes only to the address it was saved for, and only when that address passes the host rules. Anything but this computer
- * without a token counts as not connected.
+ * without a token counts as not connected, except in a cloud session with no auth.json, which posts to app.fwdbuilder.com
+ * (or FWDBUILDER_API_URL) with CLOUD_TOKEN_PLACEHOLDER for its proxy to replace.
  */
 export function resolveApi(explicit?: string): Resolved {
   const auth = readAuth();
-  const url = explicit ?? process.env.FWDBUILDER_API_URL ?? auth?.apiUrl;
+  // A cloud session has no auth.json (its container starts fresh): it posts to fwdbuilder with the proxy's key.
+  const cloud = !auth && isCloudSession();
+  const url = explicit ?? process.env.FWDBUILDER_API_URL ?? auth?.apiUrl ?? (cloud ? DEFAULT_API_URL : undefined);
   if (!url) return { ok: false, reason: "not-connected", detail: "this computer isn't connected to fwdbuilder" };
   const checked = checkApiUrl(url);
   if (!checked.ok) return { ok: false, reason: "refused-host", detail: checked.detail };
   const saved = auth ? checkApiUrl(auth.apiUrl) : null;
-  const token = auth?.token && saved?.ok && saved.base === checked.base ? auth.token : null;
+  const token = auth?.token && saved?.ok && saved.base === checked.base ? auth.token : cloud ? CLOUD_TOKEN_PLACEHOLDER : null;
   if (!token && !isLoopbackHost(new URL(checked.base).hostname)) {
     return { ok: false, reason: "not-connected", detail: `this computer has no token for ${checked.base}` };
   }
   return { ok: true, base: checked.base, token };
 }
 
-export type Blocked = "not-connected" | "refused-host" | "unauthorized" | "backoff";
+export type Blocked = "not-connected" | "refused-host" | "unauthorized" | "cloud-key" | "backoff";
 
 /** Why a post can't go now, or null when it can. `honorBackoff` false: a person's own command doesn't wait out the pause. */
 export function postBlock(target: Resolved, honorBackoff = true, now = Date.now()): Blocked | null {
@@ -259,6 +278,26 @@ export function recordRefusedToken(base: string, token: string): void {
   if (readState().refused === fp) return;
   updateState({ refused: fp });
   log(`fwdbuilder refused this computer's token (401), so posting stopped. Run /fwdbuilder:connect to connect again.`);
+}
+
+/** Whether this post must wait for a key check: a cloud session's placeholder that fwdbuilder hasn't accepted yet. */
+export function needsCloudCheck(base: string, token: string | null): boolean {
+  return token === CLOUD_TOKEN_PLACEHOLDER && readState().cloudAccepted !== fingerprint(base, token);
+}
+
+/** fwdbuilder accepted the cloud key: this session posts without asking again, until a post is refused. */
+export function recordCloudAccepted(base: string): void {
+  updateState({ cloudAccepted: fingerprint(base, CLOUD_TOKEN_PLACEHOLDER) });
+}
+
+/**
+ * fwdbuilder didn't accept the cloud key (none saved yet, or it was disconnected). Not the lasting stop of
+ * recordRefusedToken: the placeholder stays the same when the person saves a key, so the next check is after the back-off.
+ */
+export function recordCloudRefused(): void {
+  const day = localDay();
+  if (readState().notConnectedDay !== day) log("no cloud key accepted by fwdbuilder, so nothing is sent; checking again every minute while the session is used");
+  updateState({ cloudAccepted: undefined, skipUntil: Date.now() + BACKOFF_MS, notConnectedDay: day });
 }
 
 /**

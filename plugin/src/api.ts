@@ -1,7 +1,7 @@
 import type { AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult } from "./contract.ts";
 import { isSpaceFullReply } from "./cap.ts";
 import { recordSent } from "./sent-log.ts";
-import { postBlock, recordFailedPost, recordRefusedToken, resolveApi, type Blocked } from "./auth.ts";
+import { CLOUD_TOKEN_PLACEHOLDER, needsCloudCheck, postBlock, recordCloudAccepted, recordCloudRefused, recordFailedPost, recordRefusedToken, resolveApi, type Blocked } from "./auth.ts";
 
 export type FwdApi = {
   context(p: Placement): Promise<ContextResponse>;
@@ -51,10 +51,11 @@ const UNAVAILABLE: Record<Blocked, string> = {
   "not-connected": "This computer isn't connected to fwdbuilder. Run /fwdbuilder:connect first.",
   "refused-host": "The fwdbuilder address isn't allowed",
   unauthorized: "fwdbuilder refused this computer's token. Run /fwdbuilder:connect to connect again.",
+  "cloud-key": "fwdbuilder hasn't accepted a cloud key for this session. Add one in fwdbuilder under Settings, Connected Macs, and save it on your Claude cloud environment.",
   backoff: "fwdbuilder didn't answer a moment ago; posts resume in about a minute.",
 };
 
-/** A post that wasn't sent: not connected, an address the host rules refuse, a refused token, or the back-off. */
+/** A post that wasn't sent: not connected, an address the host rules refuse, a refused token, no accepted cloud key, or the back-off. */
 export class ApiUnavailable extends Error {
   readonly reason: Blocked;
   constructor(reason: Blocked, detail?: string) {
@@ -68,8 +69,20 @@ export type ApiOptions = {
   honorBackoff?: boolean;
 };
 
+/** The key check never holds a hook up for longer than this. */
+const CHECK_TIMEOUT_MS = 1500;
+
 /** Statuses that mean the server is down or busy: back off. Others (400, 404, 409) are about the request. */
 const serverTrouble = (status: number) => status >= 500 || status === 429;
+
+/** fwdbuilder's own yes to the key check, not some page a proxy answered with. */
+function saysOk(text: string): boolean {
+  try {
+    return JSON.parse(text)?.ok === true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * The API client. The address and token are looked up on every post (`baseUrl` replaces FWDBUILDER_API_URL, for
@@ -79,18 +92,15 @@ const serverTrouble = (status: number) => status >= 500 || status === 429;
 export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
   const honorBackoff = opts.honorBackoff ?? true;
   /** The one place a body leaves for fwdbuilder (besides connect): only the shapes in SentBodies, each kept in the sent log. */
-  async function post<R extends SentRoute>(path: R, body: SentBodies[R], timeoutMs = 30_000): Promise<unknown> {
-    const target = resolveApi(baseUrl);
-    const blocked = postBlock(target, honorBackoff);
-    if (blocked || !target.ok) throw new ApiUnavailable(blocked ?? "not-connected", target.ok ? undefined : target.detail);
+  async function send<R extends SentRoute>(
+    target: { base: string; token: string | null }, path: R, body: SentBodies[R], timeoutMs: number,
+  ): Promise<{ res: Response; text: string }> {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (target.token) headers.Authorization = `Bearer ${target.token}`;
-    let res: Response;
-    let text: string;
     // The body as sent (never the reply), with the token left out: ~/.fwdbuilder/sent, for /fwdbuilder:sent.
     recordSent(path, body ?? {}, [target.token]);
     try {
-      res = await fetch(`${target.base}${path}`, {
+      const res = await fetch(`${target.base}${path}`, {
         method: "POST",
         headers,
         body: JSON.stringify(body ?? {}),
@@ -98,13 +108,29 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
         // A redirect could carry the token to another host: never follow one.
         redirect: "error",
       });
-      text = await res.text();
+      return { res, text: await res.text() };
     } catch (e) {
       recordFailedPost();
       throw e;
     }
+  }
+  async function post<R extends SentRoute>(path: R, body: SentBodies[R], timeoutMs = 30_000): Promise<unknown> {
+    const target = resolveApi(baseUrl);
+    const blocked = postBlock(target, honorBackoff);
+    if (blocked || !target.ok) throw new ApiUnavailable(blocked ?? "not-connected", target.ok ? undefined : target.detail);
+    // A cloud session asks first, with an empty body: whoever opened the repo may have no fwdbuilder key (D-066).
+    if (needsCloudCheck(target.base, target.token)) {
+      const check = await send(target, "/api/plugin/check", {}, Math.min(timeoutMs, CHECK_TIMEOUT_MS));
+      if (!check.res.ok || !saysOk(check.text)) {
+        recordCloudRefused();
+        throw new ApiUnavailable("cloud-key");
+      }
+      recordCloudAccepted(target.base);
+    }
+    const { res, text } = await send(target, path, body, timeoutMs);
     if (!res.ok) {
-      if (res.status === 401 && target.token) recordRefusedToken(target.base, target.token);
+      if (res.status === 401 && target.token === CLOUD_TOKEN_PLACEHOLDER) recordCloudRefused();
+      else if (res.status === 401 && target.token) recordRefusedToken(target.base, target.token);
       else if (serverTrouble(res.status) || res.status === 401) recordFailedPost();
       throw new ApiError(path, res.status, text);
     }

@@ -74,3 +74,13 @@ export function remoteState(transcriptPath: string): RemoteState {
 export function remoteSessionId(transcriptPath: string): string | null {
   return remoteState(transcriptPath).sessionId;
 }
+
+/**
+ * In a Claude Code cloud session (D-065) the session is on claude.ai by nature: CLAUDE_CODE_REMOTE_SESSION_ID holds its
+ * id as `cse_…`, the same id claude.ai links as `session_…`. Null outside a cloud session or when the id isn't that shape.
+ */
+export function cloudRemoteState(env: Record<string, string | undefined> = process.env): RemoteState | null {
+  if (env.CLAUDE_CODE_REMOTE !== "true") return null;
+  const m = CSE.exec(env.CLAUDE_CODE_REMOTE_SESSION_ID ?? "");
+  return m ? { state: "on", sessionId: `session_${m[1]}` } : null;
+}
