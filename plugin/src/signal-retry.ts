@@ -40,7 +40,8 @@ export async function retryStart(s: StartToRetry, { sleep = (ms) => new Promise(
 
 /**
  * For the signal hook, after a signal that didn't go through but may later (posts paused, no answer in time). A start is sent again from a
- * detached process; an end is only noted on this computer, so that a start still waiting doesn't show the session as open.
+ * detached process; an end is noted on this computer, so that a start still waiting doesn't show the session as open, and sent by the next
+ * sweep (ended-sweep.ts).
  * In a cloud session the pause mostly means no accepted key (D-066), so nothing is retried there.
  */
 export function afterUnsent(input: unknown, at: string): void {
@@ -48,7 +49,9 @@ export function afterUnsent(input: unknown, at: string): void {
   const i = input as Record<string, unknown>;
   if (!isSessionId(i.session_id)) return;
   if (i.hook_event_name === "SessionEnd") {
-    writeLastStatus(i.session_id, { status: "ended", at, prompted: readLastStatus(i.session_id)?.prompted ?? false });
+    // unsent: the sweep at a later session start sends it (ended-sweep.ts).
+    const last = readLastStatus(i.session_id);
+    writeLastStatus(i.session_id, { ...last, status: "ended", at, prompted: last?.prompted ?? false, unsent: true });
   } else if (i.hook_event_name === "SessionStart" && typeof i.transcript_path === "string") {
     const start: StartToRetry = { sessionId: i.session_id, transcriptPath: i.transcript_path, cwd: typeof i.cwd === "string" ? i.cwd : "", at };
     const script = path.join(import.meta.dirname, "../scripts/signal-retry.ts");

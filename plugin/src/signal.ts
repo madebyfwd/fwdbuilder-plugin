@@ -110,7 +110,8 @@ export async function sendSignal(input: unknown, source: string, opts: { at?: st
     if (!signal) return "no";
     rememberRepo(signal.placement);
     await createApi().signal(signal, opts.timeoutMs);
-    writeLastStatus(signal.externalId, { status: signal.status, at: signal.at, prompted: !!last?.prompted || isPrompt });
+    const cwd = typeof i.cwd === "string" && i.cwd ? i.cwd : last?.cwd;
+    writeLastStatus(signal.externalId, { status: signal.status, at: signal.at, prompted: !!last?.prompted || isPrompt, ...(cwd ? { cwd } : {}) });
     return "sent";
   } catch (e) {
     // Not sent on purpose (not connected, a refused token, the back-off): already logged where it applies.

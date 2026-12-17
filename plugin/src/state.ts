@@ -204,7 +204,8 @@ export function rememberRepo(p: Placement): void {
   }
 }
 
-export type LastStatus = { status: string; at: string; prompted: boolean };
+/** `cwd`: the folder the session runs in, for an end sent later. `unsent`: an end noted while posts were paused (ended-sweep.ts). */
+export type LastStatus = { status: string; at: string; prompted: boolean; cwd?: string; unsent?: boolean };
 
 function statusFile(sessionId: string): string {
   const dir = path.join(fwdHome(), "status");
@@ -217,7 +218,10 @@ export function readLastStatus(sessionId: string): LastStatus | null {
   try {
     const s = JSON.parse(fs.readFileSync(statusFile(sessionId), "utf8"));
     if (!s || typeof s.status !== "string") return null;
-    return { status: s.status, at: typeof s.at === "string" ? s.at : "", prompted: s.prompted === true };
+    return {
+      status: s.status, at: typeof s.at === "string" ? s.at : "", prompted: s.prompted === true,
+      ...(typeof s.cwd === "string" && s.cwd ? { cwd: s.cwd } : {}), ...(s.unsent === true ? { unsent: true } : {}),
+    };
   } catch {
     return null;
   }
