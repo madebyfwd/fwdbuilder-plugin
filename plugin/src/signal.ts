@@ -3,7 +3,7 @@ import { gitBranch, gitPlacement } from "./claude-code/git.ts";
 import { isSessionId, isTranscriptPathForSignal } from "./claude-code/paths.ts";
 import { cloudRemoteState, remoteState, type RemoteState } from "./claude-code/remote.ts";
 import { sessionName } from "./claude-code/name.ts";
-import { ApiUnavailable, createApi } from "./api.ts";
+import { ApiUnavailable, createApi, mayWorkLater } from "./api.ts";
 import { cleanupStatusFiles, log, readLastStatus, rememberRepo, writeLastStatus } from "./state.ts";
 import { scrub } from "./scrub.ts";
 import { firstLine } from "./first-line.ts";
@@ -94,25 +94,28 @@ export function signalFromHook(
  * Builds the signal for a hook payload, remembers its repo and posts it, then records what was sent in the session's
  * status file. PostToolUse posts only when the last status sent was not running or is 10 minutes old (the app takes a
  * session that said nothing for 30 minutes as gone quiet, D-063), and does no git call otherwise.
- * Failures are logged, never thrown.
+ * Failures are logged, never thrown. "later" when the same signal may go through in a while (see mayWorkLater).
+ * `opts.at`: when it happened, for a signal sent later (signal-retry.ts). `opts.timeoutMs`: how long to wait for an answer.
  */
-export async function sendSignal(input: unknown, source: string): Promise<void> {
+export async function sendSignal(input: unknown, source: string, opts: { at?: string; timeoutMs?: number } = {}): Promise<"sent" | "later" | "no"> {
   try {
     const i = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
     const sessionId = isSessionId(i.session_id) ? i.session_id : null;
     const last = sessionId ? readLastStatus(sessionId) : null;
-    if (i.hook_event_name === "PostToolUse" && last?.status === "running" && Date.now() - Date.parse(last.at) < RUNNING_AGAIN_MS) return;
+    if (i.hook_event_name === "PostToolUse" && last?.status === "running" && Date.now() - Date.parse(last.at) < RUNNING_AGAIN_MS) return "no";
     // Once per session: status files of sessions not seen for 7 days go.
     if (i.hook_event_name === "SessionStart") cleanupStatusFiles();
     const isPrompt = i.hook_event_name === "UserPromptSubmit";
-    const signal = signalFromHook(input, undefined, undefined, undefined, !last?.prompted);
-    if (!signal) return;
+    const signal = signalFromHook(input, undefined, undefined, opts.at ? () => new Date(opts.at!) : undefined, !last?.prompted);
+    if (!signal) return "no";
     rememberRepo(signal.placement);
-    await createApi().signal(signal);
+    await createApi().signal(signal, opts.timeoutMs);
     writeLastStatus(signal.externalId, { status: signal.status, at: signal.at, prompted: !!last?.prompted || isPrompt });
+    return "sent";
   } catch (e) {
     // Not sent on purpose (not connected, a refused token, the back-off): already logged where it applies.
-    if (e instanceof ApiUnavailable) return;
+    if (e instanceof ApiUnavailable) return mayWorkLater(e) ? "later" : "no";
     log(`${source}: ${e instanceof Error ? e.message : String(e)}`);
+    return mayWorkLater(e) ? "later" : "no";
   }
 }

@@ -272,6 +272,14 @@ export function recordFailedPost(now = Date.now()): void {
   updateState({ skipUntil: now + BACKOFF_MS });
 }
 
+/** How long until a post can go, in ms: what is left of the pause after a failed post, or 0. Null when waiting won't help (not connected, a refused token). */
+export function pauseLeft(now = Date.now()): number | null {
+  const blocked = postBlock(resolveApi(), true, now);
+  if (blocked !== "backoff") return blocked === null ? 0 : null;
+  const until = readState().skipUntil;
+  return typeof until === "number" ? Math.max(0, until - now) : 0;
+}
+
 /** The server refused the token (401): stop posting until the next connect, with one log line. */
 export function recordRefusedToken(base: string, token: string): void {
   const fp = fingerprint(base, token);

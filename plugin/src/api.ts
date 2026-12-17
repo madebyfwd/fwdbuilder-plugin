@@ -75,6 +75,12 @@ const CHECK_TIMEOUT_MS = 1500;
 /** Statuses that mean the server is down or busy: back off. Others (400, 404, 409) are about the request. */
 const serverTrouble = (status: number) => status >= 500 || status === 429;
 
+/** Whether the same post may go through later: the pause, no answer in time, or a server in trouble; not a request it refused. */
+export function mayWorkLater(e: unknown): boolean {
+  if (e instanceof ApiUnavailable) return e.reason === "backoff";
+  return !(e instanceof ApiError) || serverTrouble(e.status);
+}
+
 /** fwdbuilder's own yes to the key check, not some page a proxy answered with. */
 function saysOk(text: string): boolean {
   try {
