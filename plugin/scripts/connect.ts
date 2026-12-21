@@ -1,3 +1,4 @@
+import "../src/cloud-proxy.ts";
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
