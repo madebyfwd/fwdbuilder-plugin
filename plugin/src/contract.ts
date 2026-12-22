@@ -23,9 +23,29 @@ export type SessionSignal = {
    * session on its pane (D-033); null outside iTerm2. Older plugins don't send it.
    */
   itermSessionId?: string | null;
+  /**
+   * True when the prompt takes its item over from the session that holds it (the "fwdbuilder take over: yes" line). Plugins
+   * before 0.18.0 don't send it: they can't tell Claude what the answer's `claim` says.
+   */
+  takeOver?: boolean;
+  /** The item of the last "lost" claim this session's Claude was told about, so the server stops saying it. */
+  heardItemId?: string | null;
 };
 
-export type SignalResponse = { sessionId: string; appId: string | null; linked: boolean };
+/** What Claude must hear about a roadmap item (D-079): another session holds the one it was started on, or took over the one it had. */
+export type ClaimNotice = {
+  state: "taken" | "lost"; itemId: string; title: string;
+  /** Who holds it; `mine`: the same person, in another session. */
+  by: string; mine: boolean; since: string;
+};
+export type SignalResponse = { sessionId: string; appId: string | null; linked: boolean; claim?: ClaimNotice | null; /** The session has a roadmap item now. */ holding?: boolean };
+
+/** A session asks for a roadmap item: the app's next free one (`itemId` null), or a named one, taken over when `takeOver`. */
+export type ClaimPayload = { placement: Placement; externalId: string; itemId: string | null; takeOver: boolean };
+export type ClaimResult =
+  | { claimed: true; appName: string; item: { id: string; title: string; reason: string } }
+  | { claimed: false; reason: "no_app" | "no_session" | "no_item" | "nothing_free" }
+  | { claimed: false; reason: "taken"; notice: ClaimNotice };
 
 export type ContextResponse = {
   appId: string | null;
@@ -311,6 +331,7 @@ export type SentBodies = {
   "/api/knowledge/work": EmptyPayload;
   "/api/knowledge/results": KnowledgeResults;
   "/api/items/from-session": AddItemPayload;
+  "/api/items/claim": ClaimPayload;
   "/api/roadmap-check/input": RoadmapCheckInputPayload;
   "/api/roadmap-check": RoadmapCheckResult;
   "/api/day-plan/input": DayPlanInputPayload;

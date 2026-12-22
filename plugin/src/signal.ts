@@ -1,4 +1,4 @@
-import type { Placement, SessionSignal, SignalStatus } from "./contract.ts";
+import type { ClaimNotice, Placement, SessionSignal, SignalStatus } from "./contract.ts";
 import { gitBranch, gitPlacement } from "./claude-code/git.ts";
 import { isSessionId, isTranscriptPathForSignal } from "./claude-code/paths.ts";
 import { cloudRemoteState, remoteState, type RemoteState } from "./claude-code/remote.ts";
@@ -19,6 +19,8 @@ const STATUS: Record<string, SignalStatus> = {
   SessionEnd: "ended",
 };
 const MARKER = /^fwdbuilder item: ([0-9a-f-]{36})\s*$/m;
+/** The line fwdbuilder's Take over buttons put before the marker (D-079). */
+const TAKE_OVER = /^fwdbuilder take over: yes\s*$/m;
 /** Same cap as workingOn: a short label, never prompt text. */
 const LABEL_MAX = 80;
 const label = (s: string): string => stripHomePaths(scrub(s)).slice(0, LABEL_MAX);
@@ -36,6 +38,16 @@ export function itermPane(env: Record<string, string | undefined> = process.env)
 
 /** A session that keeps working says so again this often. */
 const RUNNING_AGAIN_MS = 10 * 60_000;
+/** One that has a roadmap item says so more often, so it hears soon when someone takes the item over (D-079). */
+const HOLDING_AGAIN_MS = 2 * 60_000;
+/** A prompt's unsent item is only for the work that prompt started: after this, or a restart, it is dropped. */
+const ITEM_WAITS_MS = 10 * 60_000;
+
+/** The roadmap item a prompt starts on, and whether it takes it over. */
+export function promptItem(prompt: string): { id: string; takeOver: boolean } | null {
+  const id = [...prompt.matchAll(new RegExp(MARKER.source, "gm"))].at(-1)?.[1];
+  return id ? { id, takeOver: TAKE_OVER.test(prompt) } : null;
+}
 
 /** Hooks have 5 s in all; each git call on the hook path gets 1 s. */
 export const HOOK_GIT_TIMEOUT_MS = 1000;
@@ -63,8 +75,11 @@ export function signalFromHook(
 
   let workingOn: string | null = null;
   let linkItemId: string | null = null;
+  let takeOver = false;
   if (event === "UserPromptSubmit" && typeof i.prompt === "string") {
-    linkItemId = [...i.prompt.matchAll(new RegExp(MARKER.source, "gm"))].at(-1)?.[1] ?? null;
+    const item = promptItem(i.prompt);
+    linkItemId = item?.id ?? null;
+    takeOver = item?.takeOver ?? false;
     // Only the session's first prompt says what it is about; later prompts are not sent.
     // The person's own words first, else what they pasted; never a tag Claude Code wraps around a paste (firstLine).
     const line = firstPrompt ? firstLine(i.prompt) : null;
@@ -87,31 +102,51 @@ export function signalFromHook(
     remote: remote.state,
     name: name ? label(name) || null : null,
     itermSessionId: paneOf(),
+    takeOver,
   };
 }
 
 /**
  * Builds the signal for a hook payload, remembers its repo and posts it, then records what was sent in the session's
- * status file. PostToolUse posts only when the last status sent was not running or is 10 minutes old (the app takes a
+ * status file. PostToolUse posts only when the last status sent was not running or is 10 minutes old, 2 while it has a roadmap item (the app takes a
  * session that said nothing for 30 minutes as gone quiet, D-063), and does no git call otherwise.
+ * A prompt's item that didn't get through (signal-retry.ts) goes with the next signal whose answer Claude can read.
  * Failures are logged, never thrown. "later" when the same signal may go through in a while (see mayWorkLater).
+ * `opts.onClaim`: called when Claude must hear about a roadmap item (another session has it, or took it over).
  * `opts.at`: when it happened, for a signal sent later (signal-retry.ts). `opts.timeoutMs`: how long to wait for an answer.
  */
-export async function sendSignal(input: unknown, source: string, opts: { at?: string; timeoutMs?: number } = {}): Promise<"sent" | "later" | "no"> {
+export async function sendSignal(input: unknown, source: string, opts: { at?: string; timeoutMs?: number; onClaim?: (notice: ClaimNotice, sessionId: string) => void } = {}): Promise<"sent" | "later" | "no"> {
   try {
     const i = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
     const sessionId = isSessionId(i.session_id) ? i.session_id : null;
     const last = sessionId ? readLastStatus(sessionId) : null;
-    if (i.hook_event_name === "PostToolUse" && last?.status === "running" && Date.now() - Date.parse(last.at) < RUNNING_AGAIN_MS) return "no";
+    // A subagent's hook output goes to the subagent: what Claude must hear waits for the main one's.
+    const subagent = typeof i.agent_id === "string" && i.agent_id !== "";
+    const onClaim = subagent ? undefined : opts.onClaim;
+    const waits = last?.item && i.hook_event_name !== "SessionStart" && i.hook_event_name !== "SessionEnd"
+      && Date.now() - Date.parse(last.item.at) < ITEM_WAITS_MS ? last.item : undefined;
+    const now = !subagent && (waits || last?.untold);
+    const again = last?.holding ? HOLDING_AGAIN_MS : RUNNING_AGAIN_MS;
+    if (i.hook_event_name === "PostToolUse" && last?.status === "running" && !now && Date.now() - Date.parse(last.at) < again) return "no";
     // Once per session: status files of sessions not seen for 7 days go.
     if (i.hook_event_name === "SessionStart") cleanupStatusFiles();
     const isPrompt = i.hook_event_name === "UserPromptSubmit";
     const signal = signalFromHook(input, undefined, undefined, opts.at ? () => new Date(opts.at!) : undefined, !last?.prompted);
     if (!signal) return "no";
+    if (!signal.linkItemId && waits && !subagent && signal.status === "running") {
+      signal.linkItemId = waits.id;
+      signal.takeOver = waits.takeOver;
+    }
+    signal.heardItemId = last?.heard ?? null;
     rememberRepo(signal.placement);
-    await createApi().signal(signal, opts.timeoutMs);
+    const answer = await createApi().signal(signal, opts.timeoutMs);
+    if (answer?.claim) onClaim?.(answer.claim, signal.externalId);
     const cwd = typeof i.cwd === "string" && i.cwd ? i.cwd : last?.cwd;
-    writeLastStatus(signal.externalId, { status: signal.status, at: signal.at, prompted: !!last?.prompted || isPrompt, ...(cwd ? { cwd } : {}) });
+    writeLastStatus(signal.externalId, { status: signal.status, at: signal.at, prompted: !!last?.prompted || isPrompt, ...(cwd ? { cwd } : {}),
+      ...(waits && !signal.linkItemId ? { item: waits } : {}), ...(answer?.holding ? { holding: true } : {}),
+      ...(answer?.claim && !onClaim ? { untold: true } : {}),
+      ...(answer?.claim?.state === "lost" && onClaim ? { heard: answer.claim.itemId } : {}),
+    });
     return "sent";
   } catch (e) {
     // Not sent on purpose (not connected, a refused token, the back-off): already logged where it applies.

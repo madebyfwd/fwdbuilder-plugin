@@ -205,7 +205,16 @@ export function rememberRepo(p: Placement): void {
 }
 
 /** `cwd`: the folder the session runs in, for an end sent later. `unsent`: an end noted while posts were paused (ended-sweep.ts). */
-export type LastStatus = { status: string; at: string; prompted: boolean; cwd?: string; unsent?: boolean };
+export type LastStatus = { status: string; at: string; prompted: boolean; cwd?: string; unsent?: boolean;
+  /** The item of a prompt whose signal didn't go through: the next signals carry it until one does, or for 10 minutes after the prompt (D-079). */
+  item?: { id: string; takeOver: boolean; at: string };
+  /** The session has a roadmap item. */
+  holding?: boolean;
+  /** An item Claude was told it lost, not yet confirmed to fwdbuilder. */
+  heard?: string;
+  /** The last answer had news for Claude that a subagent's hook got: the next main one asks again at once. */
+  untold?: boolean;
+};
 
 function statusFile(sessionId: string): string {
   const dir = path.join(fwdHome(), "status");
@@ -221,6 +230,8 @@ export function readLastStatus(sessionId: string): LastStatus | null {
     return {
       status: s.status, at: typeof s.at === "string" ? s.at : "", prompted: s.prompted === true,
       ...(typeof s.cwd === "string" && s.cwd ? { cwd: s.cwd } : {}), ...(s.unsent === true ? { unsent: true } : {}),
+      ...(typeof s.item?.id === "string" ? { item: { id: s.item.id, takeOver: s.item.takeOver === true, at: String(s.item.at) } } : {}),
+      ...(s.holding === true ? { holding: true } : {}), ...(typeof s.heard === "string" ? { heard: s.heard } : {}), ...(s.untold === true ? { untold: true } : {}),
     };
   } catch {
     return null;

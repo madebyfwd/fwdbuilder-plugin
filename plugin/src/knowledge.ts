@@ -17,6 +17,11 @@ export function formatAddLine(addCommand: string): string {
   return `To put something on this app's roadmap now, run this, with the title and reason as JSON (plain words, no file names or decision numbers; keep the quoted <<'FWD' as is, so the shell leaves the text alone):\n${addCommand} <<'FWD'\n{"title": "…", "reason": "…"}\nFWD`;
 }
 
+/** The SessionStart line that tells a session how to take the app's next free roadmap item (D-079). */
+export function formatNextLine(claimCommand: string, sessionId: string): string {
+  return `When the person asks you to pick the next roadmap item, run \`${claimCommand} next --session ${sessionId}\`: it gives one no other session has.`;
+}
+
 /** True when there is nothing worth telling a session about. */
 export function isEmptyToc(toc: NonNullable<KnowledgeToc>): boolean {
   return !toc.topics.length && !toc.moreTopics && !toc.competitors && !toc.brand && !toc.decisions;

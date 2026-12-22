@@ -1,4 +1,4 @@
-import type { AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult } from "./contract.ts";
+import type { AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, SignalResponse, ClaimPayload, ClaimResult, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult } from "./contract.ts";
 import { isSpaceFullReply } from "./cap.ts";
 import { recordSent } from "./sent-log.ts";
 import { CLOUD_TOKEN_PLACEHOLDER, needsCloudCheck, postBlock, recordCloudAccepted, recordCloudRefused, recordFailedPost, recordRefusedToken, resolveApi, type Blocked } from "./auth.ts";
@@ -17,7 +17,8 @@ export type FwdApi = {
   /** The day's plan (D-062): is one due today, and what Haiku picks from. */
   dayPlanInput(promptVersion: number): Promise<DayPlanInput>;
   saveDayPlan(p: DayPlanResult): Promise<void>;
-  signal(s: SessionSignal, timeoutMs?: number): Promise<void>;
+  /** The answer may say another session has the roadmap item (D-079); servers before it say nothing about that. */
+  signal(s: SessionSignal, timeoutMs?: number): Promise<SignalResponse | undefined>;
   /** Tells fwdbuilder the person's GitHub login (used only when they haven't set one). */
   githubHint(login: string, timeoutMs?: number): Promise<void>;
   /** Names what the app's knowledge holds; null for Unsorted. Capped at 1,500 ms by default (session start). */
@@ -29,6 +30,8 @@ export type FwdApi = {
   knowledgeResults(r: KnowledgeResults, timeoutMs?: number): Promise<KnowledgeResultsResponse>;
   /** add-item: one item onto the session's app roadmap, unless a similar one is there. */
   addItem(p: AddItemPayload, timeoutMs?: number): Promise<AddItemResult>;
+  /** The app's next free roadmap item for this session, or a named one (D-079). */
+  claim(p: ClaimPayload, timeoutMs?: number): Promise<ClaimResult>;
 };
 
 /** A refused or failed POST, with its HTTP status and reply body. */
@@ -167,9 +170,7 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
       await post("/api/day-plan", p);
     },
     ingest: (p) => post("/api/ingest", p) as Promise<IngestResponse>,
-    signal: async (s, timeoutMs = 1500) => {
-      await post("/api/sessions/signal", s, timeoutMs);
-    },
+    signal: (s, timeoutMs = 1500) => post("/api/sessions/signal", s, timeoutMs) as Promise<SignalResponse | undefined>,
     githubHint: async (login, timeoutMs = 5_000) => {
       await post("/api/profile/github-hint", { login }, timeoutMs);
     },
@@ -179,6 +180,7 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
     knowledgeWork: (timeoutMs = 5_000) => post("/api/knowledge/work", {}, timeoutMs) as Promise<KnowledgeWork>,
     knowledgeResults: (r, timeoutMs = 30_000) => post("/api/knowledge/results", r, timeoutMs) as Promise<KnowledgeResultsResponse>,
     addItem: (p, timeoutMs = 5_000) => post("/api/items/from-session", p, timeoutMs) as Promise<AddItemResult>,
+    claim: (p, timeoutMs = 5_000) => post("/api/items/claim", p, timeoutMs) as Promise<ClaimResult>,
     resetExtracted: async () => {
       await post("/api/extracted/reset", {});
     },

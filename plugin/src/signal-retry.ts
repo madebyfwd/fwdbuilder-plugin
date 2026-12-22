@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { isSessionId } from "./claude-code/paths.ts";
 import { isCloudSession, pauseLeft } from "./auth.ts";
-import { sendSignal } from "./signal.ts";
+import { promptItem, sendSignal } from "./signal.ts";
 import { readLastStatus, writeLastStatus } from "./state.ts";
 
 // A session says which plugin it runs when it starts, then nothing until the person uses it. When many sessions start at
@@ -42,12 +42,20 @@ export async function retryStart(s: StartToRetry, { sleep = (ms) => new Promise(
  * For the signal hook, after a signal that didn't go through but may later (posts paused, no answer in time). A start is sent again from a
  * detached process; an end is noted on this computer, so that a start still waiting doesn't show the session as open, and sent by the next
  * sweep (ended-sweep.ts).
+ * A prompt's roadmap item is noted, and goes with the session's next signals (sendSignal), in the cloud too.
  * In a cloud session the pause mostly means no accepted key (D-066), so nothing is retried there.
  */
 export function afterUnsent(input: unknown, at: string): void {
-  if (!input || typeof input !== "object" || isCloudSession()) return;
+  if (!input || typeof input !== "object") return;
   const i = input as Record<string, unknown>;
   if (!isSessionId(i.session_id)) return;
+  if (i.hook_event_name === "UserPromptSubmit") {
+    const item = typeof i.prompt === "string" ? promptItem(i.prompt) : null;
+    const last = readLastStatus(i.session_id);
+    if (item) writeLastStatus(i.session_id, { status: "idle", at, prompted: false, ...last, item: { ...item, at } });
+    return;
+  }
+  if (isCloudSession()) return;
   if (i.hook_event_name === "SessionEnd") {
     // unsent: the sweep at a later session start sends it (ended-sweep.ts).
     const last = readLastStatus(i.session_id);
