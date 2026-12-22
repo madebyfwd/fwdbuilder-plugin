@@ -1,11 +1,12 @@
 import type { ClaimNotice, Placement, SessionSignal, SignalStatus } from "./contract.ts";
-import { gitBranch, gitPlacement } from "./claude-code/git.ts";
+import { gitBranch, gitPlacement, gitSaved } from "./claude-code/git.ts";
 import { isSessionId, isTranscriptPathForSignal } from "./claude-code/paths.ts";
 import { cloudRemoteState, remoteState, type RemoteState } from "./claude-code/remote.ts";
 import { sessionName } from "./claude-code/name.ts";
 import { ApiUnavailable, createApi, mayWorkLater } from "./api.ts";
 import { cleanupStatusFiles, log, readLastStatus, rememberRepo, writeLastStatus } from "./state.ts";
 import { scrub } from "./scrub.ts";
+import { needsFromReply } from "./needs.ts";
 import { firstLine } from "./first-line.ts";
 import { stripHomePaths } from "./paths.ts";
 import { pluginVersion } from "./version.ts";
@@ -51,6 +52,10 @@ export function promptItem(prompt: string): { id: string; takeOver: boolean } | 
 
 /** Hooks have 5 s in all; each git call on the hook path gets 1 s. */
 export const HOOK_GIT_TIMEOUT_MS = 1000;
+/** Whether the work is saved is a nicety: a slow repo gives "can't tell" rather than a late signal. */
+const SAVED_GIT_TIMEOUT_MS = 500;
+/** With git already this slow, whether the work is pushed isn't asked: the hook has 5 s in all, and the signal matters more. */
+const SAVED_SKIP_AFTER_MS = 1000;
 
 /** Turns a Claude Code hook payload into a status signal, or null when it is not one we send. */
 export function signalFromHook(
@@ -62,8 +67,10 @@ export function signalFromHook(
   remoteOf: (transcriptPath: string) => RemoteState = (p) => cloudRemoteState() ?? remoteState(p),
   nameOf: (transcriptPath: string) => string | null = sessionName,
   paneOf: () => string | null = itermPane,
+  savedOf: (cwd: string) => boolean | null = (cwd) => gitSaved(cwd, SAVED_GIT_TIMEOUT_MS),
 ): SessionSignal | null {
   if (!input || typeof input !== "object") return null;
+  const startedAt = Date.now();
   const i = input as Record<string, unknown>;
   const event = typeof i.hook_event_name === "string" ? i.hook_event_name : "";
   let status = Object.hasOwn(STATUS, event) ? STATUS[event] : undefined;
@@ -85,6 +92,10 @@ export function signalFromHook(
     const line = firstPrompt ? firstLine(i.prompt) : null;
     workingOn = line ? label(line) : null;
   }
+  // What Claude's last reply asks of the person: only when it stops, and only those short lines (needs.ts).
+  const needs = event === "Stop" ? needsFromReply(i.last_assistant_message) : undefined;
+  // A reply was there but it isn't clear whether it asks something: said as `saved: null` alone, so an older answer doesn't stand.
+  const unclear = event === "Stop" && needs === undefined && typeof i.last_assistant_message === "string" && i.last_assistant_message.trim() !== "";
   const branch = branchOf(cwd);
   const name = nameOf(i.transcript_path);
   const remote = remoteOf(i.transcript_path);
@@ -103,6 +114,7 @@ export function signalFromHook(
     name: name ? label(name) || null : null,
     itermSessionId: paneOf(),
     takeOver,
+    ...(needs === undefined ? (unclear ? { saved: null } : {}) : { needs, saved: Date.now() - startedAt < SAVED_SKIP_AFTER_MS ? savedOf(cwd) : null }),
   };
 }
 

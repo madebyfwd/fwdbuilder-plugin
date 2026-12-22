@@ -12,6 +12,7 @@ import { syncRepo } from "../src/sync.ts";
 import { writeUpdates } from "../src/update.ts";
 import { runRoadmapCheck } from "../src/roadmap-check.ts";
 import { runDayPlan } from "../src/day-plan.ts";
+import { runQuestionCheck } from "../src/question-check.ts";
 import { sendGithubHint } from "../src/github-hint.ts";
 
 // Background worker started by the Stop hook: extract new turns of one transcript. Always exits 0.
@@ -45,6 +46,9 @@ async function main(): Promise<void> {
       // Today's plan, when the session start didn't write it (a plugin updated mid-day, or its job failed). Once a day.
       if (!hookCanPost()) return;
       await runDayPlan(api);
+      // Open questions a later decision or question settled (the server says when a check is due).
+      if (!hookCanPost()) return;
+      await runQuestionCheck(api);
     }
     if (!hookCanPost()) return;
     // Competitor profiles and the weekly refresh, last so they never hold up the work above. At most once per 10 minutes; never throws.

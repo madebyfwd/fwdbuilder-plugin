@@ -30,6 +30,27 @@ export type SessionSignal = {
   takeOver?: boolean;
   /** The item of the last "lost" claim this session's Claude was told about, so the server stops saying it. */
   heardItemId?: string | null;
+  /**
+   * What Claude's last reply asks of the person (D-080), read on this Mac when Claude stops; null: nothing. Only sent when
+   * Claude stops: missing on other signals and from plugins before 0.19.0, which means "don't know".
+   */
+  needs?: SessionNeeds | null;
+  /** True when everything in the session's folder is committed and pushed; null when git can't tell. Sent with `needs`. */
+  saved?: boolean | null;
+};
+
+/** How much a question takes from the person: answer as is, choose, or look at something first. */
+export type NeedsEffort = "quick" | "pick" | "read";
+/** What a reply asks of the person: short lines, scrubbed and capped, never the reply itself. */
+export type SessionNeeds = {
+  question: string | null;
+  effort: NeedsEffort | null;
+  /** Answers the person can send word for word, the suggested one first; at most 4. */
+  replies: string[];
+  /** What to know before answering: what goes live, costs money or can't be undone. */
+  know: string | null;
+  /** Steps only the person can do, in order; at most 10. */
+  steps: string[];
 };
 
 /** What Claude must hear about a roadmap item (D-079): another session holds the one it was started on, or took over the one it had. */
@@ -238,6 +259,27 @@ export type DayPlanResult = {
   steps: { kind: "question" | "goal" | "item"; id: string; why: string }[];
 };
 
+/**
+ * Questions that no longer need the person (D-081): is a check due, and what Haiku compares. One app at a time: open questions,
+ * the decisions the app made after them, and later questions of the same sessions.
+ */
+export type QuestionCheckInput = { due: false } | {
+  due: true;
+  /** The workspace it is for; send it back with the result (none: the personal workspace). */
+  companyId?: string;
+  app: string;
+  /** `session`: a short label, the same for questions of one session; null when it has none. */
+  questions: { id: string; text: string; asked: string; session: string | null }[];
+  decisions: { id: string; text: string; why: string; made: string }[];
+  later: { id: string; text: string; asked: string; session: string }[];
+};
+/** What Haiku found: `checked` are the questions it looked at; `settled` the ones a later decision or question settles. */
+export type QuestionCheckResult = {
+  companyId?: string;
+  checked: string[];
+  settled: { questionId: string; reason: "decision" | "replaced"; byId: string }[];
+};
+
 /** What a new session is told the app's knowledge holds (names only). null: Unsorted or unknown repo. */
 export type KnowledgeToc = {
   appName: string; topics: { topic: string; old: boolean }[]; moreTopics: number;
@@ -336,5 +378,7 @@ export type SentBodies = {
   "/api/roadmap-check": RoadmapCheckResult;
   "/api/day-plan/input": DayPlanInputPayload;
   "/api/day-plan": DayPlanResult;
+  "/api/question-check/input": EmptyPayload;
+  "/api/question-check": QuestionCheckResult;
 };
 export type SentRoute = keyof SentBodies;

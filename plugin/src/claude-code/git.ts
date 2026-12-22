@@ -50,3 +50,26 @@ export function gitBranch(cwd: string, timeout = 5000): string | null {
   const b = git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"], timeout);
   return b === "HEAD" ? null : b;
 }
+
+/**
+ * Whether everything in the folder is committed and pushed, so closing its session loses nothing: false with changed or new
+ * files, or commits on no remote branch. Only what is checked out in this folder: not a stash, ignored files or other branches; null when it isn't a repo with a remote, or git didn't answer in time.
+ */
+export function gitSaved(cwd: string, timeout = 5000): boolean | null {
+  if (!cwd || !gitPlacement(cwd, timeout).remote) return null;
+  const run = (args: string[]): string | null => {
+    try {
+      return execFileSync("git", ["-C", cwd, ...args], {
+        encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout, windowsHide: true, maxBuffer: 16 * 1024 * 1024,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" },
+      }).trim();
+    } catch {
+      return null;
+    }
+  };
+  const changed = run(["status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"]);
+  if (changed === null) return null;
+  if (changed) return false;
+  const unpushed = run(["rev-list", "--max-count=1", "HEAD", "--not", "--remotes"]);
+  return unpushed === null ? null : unpushed === "";
+}

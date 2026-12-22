@@ -1,4 +1,4 @@
-import type { AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, SignalResponse, ClaimPayload, ClaimResult, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult } from "./contract.ts";
+import type { AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, SignalResponse, ClaimPayload, ClaimResult, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult, QuestionCheckInput, QuestionCheckResult } from "./contract.ts";
 import { isSpaceFullReply } from "./cap.ts";
 import { recordSent } from "./sent-log.ts";
 import { CLOUD_TOKEN_PLACEHOLDER, needsCloudCheck, postBlock, recordCloudAccepted, recordCloudRefused, recordFailedPost, recordRefusedToken, resolveApi, type Blocked } from "./auth.ts";
@@ -17,6 +17,9 @@ export type FwdApi = {
   /** The day's plan (D-062): is one due today, and what Haiku picks from. */
   dayPlanInput(promptVersion: number): Promise<DayPlanInput>;
   saveDayPlan(p: DayPlanResult): Promise<void>;
+  /** Questions that no longer matter (D-081): is a check due, and what Haiku compares. */
+  questionCheckInput(): Promise<QuestionCheckInput>;
+  saveQuestionCheck(r: QuestionCheckResult): Promise<void>;
   /** The answer may say another session has the roadmap item (D-079); servers before it say nothing about that. */
   signal(s: SessionSignal, timeoutMs?: number): Promise<SignalResponse | undefined>;
   /** Tells fwdbuilder the person's GitHub login (used only when they haven't set one). */
@@ -168,6 +171,14 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
     }) as Promise<DayPlanInput>,
     saveDayPlan: async (p) => {
       await post("/api/day-plan", p);
+    },
+    // A server without the route (an older one) answers 404: nothing is due.
+    questionCheckInput: () => post("/api/question-check/input", {}, 10_000).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 404) return { due: false };
+      throw e;
+    }) as Promise<QuestionCheckInput>,
+    saveQuestionCheck: async (r) => {
+      await post("/api/question-check", r);
     },
     ingest: (p) => post("/api/ingest", p) as Promise<IngestResponse>,
     signal: (s, timeoutMs = 1500) => post("/api/sessions/signal", s, timeoutMs) as Promise<SignalResponse | undefined>,
