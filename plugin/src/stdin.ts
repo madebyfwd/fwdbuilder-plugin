@@ -27,3 +27,17 @@ export function readStdin(): Promise<string> {
     process.stdin.on("error", (e) => done(() => reject(e)));
   });
 }
+
+/** What a command got through a heredoc: all of stdin (64 KB at most), or "" when it's a terminal or nothing arrives within a few seconds. */
+export function readText(): Promise<string> {
+  if (process.stdin.isTTY) return Promise.resolve("");
+  return new Promise((resolve) => {
+    let text = "";
+    const done = () => { clearTimeout(timer); resolve(text); };
+    const timer = setTimeout(done, 3000);
+    process.stdin.setEncoding("utf8");
+    process.stdin.on("data", (c: string) => { if (text.length < 64 * 1024) text += c; });
+    process.stdin.on("end", done);
+    process.stdin.on("error", done);
+  });
+}

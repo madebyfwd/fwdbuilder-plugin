@@ -1,20 +1,23 @@
 import "../src/cloud-proxy.ts";
+import { isSessionId } from "../src/claude-code/paths.ts";
 import { sendSignal } from "../src/signal.ts";
 import { readStdin } from "../src/stdin.ts";
 import { log } from "../src/state.ts";
-import { hookCanPost, pauseLeft } from "../src/auth.ts";
+import { hookCanPost, isCloudSession, pauseLeft } from "../src/auth.ts";
 import { afterUnsent } from "../src/signal-retry.ts";
+import { agentContext, promptAgent } from "../src/agent.ts";
 import { claimContext } from "../src/claim.ts";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const CLAIM_COMMAND = `node "${fileURLToPath(new URL("./claim.ts", import.meta.url))}"`;
+const AGENT_COMMAND = `node "${fileURLToPath(new URL("./agent.ts", import.meta.url))}"`;
 /** The hooks whose output Claude reads as added context. */
 const CAN_TELL = ["UserPromptSubmit", "PostToolUse"];
 
 // Status hook: post a live session signal. Writes to stdout (which Claude reads) only when another session
-// has the roadmap item this one was started on, or took over the one it had (D-079).
+// has the roadmap item this one was started on, or took over the one it had (D-079), and in a scheduled run of an agent (D-084).
 async function main(): Promise<void> {
   if (process.env.FWDBUILDER_EXTRACTING === "1") return;
   const at = new Date().toISOString();
@@ -22,12 +25,18 @@ async function main(): Promise<void> {
   // either, but a session start is sent once it is over.
   const canPost = hookCanPost();
   if (!canPost && pauseLeft() === null) return;
+  // Claude Code reads one JSON answer per hook, so everything to tell is written together at the end.
+  const tell: string[] = [];
+  let event = "";
   try {
     const input = JSON.parse(await readStdin());
+    event = input?.hook_event_name ?? "";
+    // A scheduled run of an agent (D-084): always in the cloud. Told whatever happens to the signal; the command itself says when to stop.
+    const agentId = event === "UserPromptSubmit" && isCloudSession() ? promptAgent(input.prompt) : null;
+    if (agentId && isSessionId(input.session_id)) tell.push(agentContext(agentId, AGENT_COMMAND, input.session_id));
     const onClaim: NonNullable<Parameters<typeof sendSignal>[2]>["onClaim"] = (notice, sessionId) => {
       if (!CAN_TELL.includes(input.hook_event_name)) return;
-      const additionalContext = claimContext(notice, CLAIM_COMMAND, sessionId);
-      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: input.hook_event_name, additionalContext } }));
+      tell.push(claimContext(notice, CLAIM_COMMAND, sessionId));
     };
     if (!canPost || (await sendSignal(input, "signal hook", { at, onClaim })) === "later") afterUnsent(input, at);
     // At a session start, look for sessions that stopped without their end reaching fwdbuilder (ended-sweep.ts).
@@ -37,6 +46,7 @@ async function main(): Promise<void> {
   } catch (e) {
     log(`signal hook: ${e instanceof Error ? e.message : String(e)}`);
   }
+  if (tell.length) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: tell.join("\n") } }));
 }
 
 // Exit only once stdout is flushed (a pipe write can be asynchronous).

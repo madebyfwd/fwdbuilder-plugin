@@ -53,9 +53,9 @@ const day = (iso: string | null) =>
 // Titles and app names come back from the server and may be someone else's text: Claude reads this line, so keep it
 // one short line with no backticks or double quotes (it is shown between them), never a block of text that could pass for instructions.
 const SHOWN_MAX = 120;
-export const shown = (s: string) => {
+export const shown = (s: string, max = SHOWN_MAX) => {
   const t = s.replace(/["\u201c\u201d\u201e\u201f\u00ab\u00bb\uff02]/g, "'").replace(/[\s`]+/g, " ").trim();
-  return t.length > SHOWN_MAX ? `${t.slice(0, SHOWN_MAX - 1).trimEnd()}…` : t;
+  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 };
 
 /** One plain line for the session to relay. */

@@ -68,6 +68,23 @@ export type ClaimResult =
   | { claimed: false; reason: "no_app" | "no_session" | "no_item" | "nothing_free" }
   | { claimed: false; reason: "taken"; notice: ClaimNotice };
 
+/** An agent's session (D-084) asks for its item: the scheduled task's prompt named the agent. */
+export type AgentNextPayload = { agentId: string; placement: Placement; externalId: string };
+export type AgentNextResult =
+  | { go: true; name: string; job: string; appName: string; item: { id: string; title: string; reason: string } }
+  /** An agent across apps (D-085): no item to build; it looks at these apps and adds items. */
+  | { go: true; name: string; job: string; home: { repo: string; folder: string }; apps: { id: string; name: string; repo: string | null }[]; maxItems: number }
+  | { go: false; reason: "no_agent" | "no_app" | "no_session" | "paused" | "max_runs" | "nothing_free" | "already_done" };
+/** An agent across apps puts one item on the roadmap of one of its apps, with what it saw. */
+export type AgentAddPayload = { agentId: string; externalId: string; /** The app's id. */ app: string; title: string; reason: string; evidence: string };
+export type AgentAddResult =
+  | { added: true; appName: string; title: string; left: number }
+  | { added: false; reason: "duplicate"; appName: string; match: { title: string; status: string } }
+  | { added: false; reason: "no_run" | "paused" | "no_app" | "max_items" };
+/** How the run ended: the pull request it opened, or why it couldn't. Neither: an agent across apps that is done. */
+export type AgentDonePayload = { agentId: string; externalId: string; prUrl: string | null; note: string | null };
+export type AgentDoneResult = { saved: true } | { saved: false; reason: "no_run" | "bad_pr" };
+
 export type ContextResponse = {
   appId: string | null;
   appName: string | null;
@@ -374,6 +391,9 @@ export type SentBodies = {
   "/api/knowledge/results": KnowledgeResults;
   "/api/items/from-session": AddItemPayload;
   "/api/items/claim": ClaimPayload;
+  "/api/agents/next": AgentNextPayload;
+  "/api/agents/add": AgentAddPayload;
+  "/api/agents/done": AgentDonePayload;
   "/api/roadmap-check/input": RoadmapCheckInputPayload;
   "/api/roadmap-check": RoadmapCheckResult;
   "/api/day-plan/input": DayPlanInputPayload;

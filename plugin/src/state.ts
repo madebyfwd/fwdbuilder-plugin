@@ -169,6 +169,16 @@ export function cleanupStatusFiles(now = Date.now()): void {
   } catch {}
 }
 
+const acrossRunFile = () => path.join(fwdHome(), "agent-adds-only");
+/**
+ * This cloud machine runs an agent across apps (D-085): it adds items only with its own command, which counts them and
+ * asks for evidence, so add-item stays shut. A cloud machine lives for one session, so nothing takes this back.
+ */
+export function noteAcrossRun(): void {
+  try { fs.writeFileSync(acrossRunFile(), "", { mode: 0o600 }); } catch { /* the run's rules still say it */ }
+}
+export const isAcrossRunHere = (): boolean => { try { return fs.existsSync(acrossRunFile()); } catch { return false; } };
+
 export type KnownRepo = { repoRoot: string; remote: string | null };
 
 const reposFile = () => path.join(fwdHome(), "repos.json");

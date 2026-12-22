@@ -1,4 +1,4 @@
-import type { AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, SignalResponse, ClaimPayload, ClaimResult, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult, QuestionCheckInput, QuestionCheckResult } from "./contract.ts";
+import type { AgentAddPayload, AgentAddResult, AgentDonePayload, AgentDoneResult, AgentNextPayload, AgentNextResult, AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, SignalResponse, ClaimPayload, ClaimResult, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult, QuestionCheckInput, QuestionCheckResult } from "./contract.ts";
 import { isSpaceFullReply } from "./cap.ts";
 import { recordSent } from "./sent-log.ts";
 import { CLOUD_TOKEN_PLACEHOLDER, needsCloudCheck, postBlock, recordCloudAccepted, recordCloudRefused, recordFailedPost, recordRefusedToken, resolveApi, type Blocked } from "./auth.ts";
@@ -35,6 +35,10 @@ export type FwdApi = {
   addItem(p: AddItemPayload, timeoutMs?: number): Promise<AddItemResult>;
   /** The app's next free roadmap item for this session, or a named one (D-079). */
   claim(p: ClaimPayload, timeoutMs?: number): Promise<ClaimResult>;
+  /** A scheduled run of an agent (D-084): its job and one item, then how it ended. */
+  agentNext(p: AgentNextPayload, timeoutMs?: number): Promise<AgentNextResult>;
+  agentAdd(p: AgentAddPayload, timeoutMs?: number): Promise<AgentAddResult>;
+  agentDone(p: AgentDonePayload, timeoutMs?: number): Promise<AgentDoneResult>;
 };
 
 /** A refused or failed POST, with its HTTP status and reply body. */
@@ -192,6 +196,9 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
     knowledgeResults: (r, timeoutMs = 30_000) => post("/api/knowledge/results", r, timeoutMs) as Promise<KnowledgeResultsResponse>,
     addItem: (p, timeoutMs = 5_000) => post("/api/items/from-session", p, timeoutMs) as Promise<AddItemResult>,
     claim: (p, timeoutMs = 5_000) => post("/api/items/claim", p, timeoutMs) as Promise<ClaimResult>,
+    agentNext: (p, timeoutMs = 15_000) => post("/api/agents/next", p, timeoutMs) as Promise<AgentNextResult>,
+    agentAdd: (p, timeoutMs = 15_000) => post("/api/agents/add", p, timeoutMs) as Promise<AgentAddResult>,
+    agentDone: (p, timeoutMs = 15_000) => post("/api/agents/done", p, timeoutMs) as Promise<AgentDoneResult>,
     resetExtracted: async () => {
       await post("/api/extracted/reset", {});
     },
