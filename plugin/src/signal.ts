@@ -139,7 +139,7 @@ export async function sendSignal(input: unknown, source: string, opts: { at?: st
       && Date.now() - Date.parse(last.item.at) < ITEM_WAITS_MS ? last.item : undefined;
     const now = !subagent && (waits || last?.untold);
     const again = last?.holding ? HOLDING_AGAIN_MS : RUNNING_AGAIN_MS;
-    if (i.hook_event_name === "PostToolUse" && last?.status === "running" && !now && Date.now() - Date.parse(last.at) < again) return "no";
+    if (i.hook_event_name === "PostToolUse" && last?.status === "running" && !now && !last.unsentStop && Date.now() - Date.parse(last.at) < again) return "no";
     // Once per session: status files of sessions not seen for 7 days go.
     if (i.hook_event_name === "SessionStart") cleanupStatusFiles();
     const isPrompt = i.hook_event_name === "UserPromptSubmit";
@@ -155,6 +155,8 @@ export async function sendSignal(input: unknown, source: string, opts: { at?: st
     if (answer?.claim) onClaim?.(answer.claim, signal.externalId);
     const cwd = typeof i.cwd === "string" && i.cwd ? i.cwd : last?.cwd;
     writeLastStatus(signal.externalId, { status: signal.status, at: signal.at, prompted: !!last?.prompted || isPrompt, ...(cwd ? { cwd } : {}),
+      // The idle reminder and a start say nothing about the reply: a stop still to be sent stays so (signal-retry.ts).
+      ...(last?.unsentStop && signal.status === "idle" && i.hook_event_name !== "Stop" ? { unsentStop: last.unsentStop } : {}),
       ...(waits && !signal.linkItemId ? { item: waits } : {}), ...(answer?.holding ? { holding: true } : {}),
       ...(answer?.claim && !onClaim ? { untold: true } : {}),
       ...(answer?.claim?.state === "lost" && onClaim ? { heard: answer.claim.itemId } : {}),

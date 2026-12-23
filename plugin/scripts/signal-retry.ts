@@ -1,11 +1,18 @@
 import "../src/cloud-proxy.ts";
-import { retryStart } from "../src/signal-retry.ts";
+import { spawn } from "node:child_process";
+import path from "node:path";
+import { retryStart, retryStop } from "../src/signal-retry.ts";
+import { readStdin } from "../src/stdin.ts";
 import { log } from "../src/state.ts";
 
-// Started by the signal hook, detached: sends a session start that didn't go through, once posts aren't paused.
+// Started by the hooks, detached: sends a session start (in the arguments) or a stop (on stdin, D-090) that didn't go through, once
+// posts aren't paused. After a stop the worker runs too: the pause kept it from starting, or stopped it halfway.
 async function main(): Promise<void> {
   try {
-    await retryStart(JSON.parse(process.argv[2] ?? ""));
+    if (process.argv[2]) return await retryStart(JSON.parse(process.argv[2]));
+    const stop = JSON.parse(await readStdin());
+    if (!(await retryStop(stop))) return;
+    spawn(process.execPath, [path.join(import.meta.dirname, "worker.ts"), stop.input.transcript_path, stop.input.session_id], { detached: true, stdio: "ignore", windowsHide: true }).unref();
   } catch (e) {
     log(`signal retry: ${e instanceof Error ? e.message : String(e)}`);
   }

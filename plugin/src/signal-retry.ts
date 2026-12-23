@@ -23,6 +23,9 @@ const spreadMs = (): number => {
   return v >= 0 ? v : SPREAD_MS;
 };
 
+/** A stop to send again: what the hook was given, and when it was. */
+export type StopToRetry = { input: Record<string, unknown>; at: string };
+
 type Waiting = { sleep?: (ms: number) => Promise<void>; random?: () => number };
 
 /** Sends the start once posts aren't paused. Stops when it is sent, when the session said something newer, or after a few rounds. */
@@ -39,6 +42,45 @@ export async function retryStart(s: StartToRetry, { sleep = (ms) => new Promise(
 }
 
 /**
+ * Sends a stop that didn't get through, once posts aren't paused: without it fwdbuilder doesn't know what the last reply asks, or
+ * that it asks nothing. Stops when it is sent, when the person wrote, the session worked again or ended (each clears `unsentStop`),
+ * or after a few rounds. True when it was sent.
+ */
+export async function retryStop({ input, at }: StopToRetry, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), random = Math.random }: Waiting = {}): Promise<boolean> {
+  if (!isSessionId(input.session_id)) return false;
+  for (let round = 0; round < RETRY_ROUNDS; round++) {
+    const left = pauseLeft();
+    if (left === null) return false;
+    await sleep(left + 1 + random() * spreadMs());
+    const last = readLastStatus(input.session_id);
+    if (last?.unsentStop !== at) return false;
+    // Claude Code's idle reminder may have got through meanwhile, and fwdbuilder takes nothing older than the last news it has.
+    const asOf = last.status === "idle" && last.at > at ? last.at : at;
+    const sent = await sendSignal(input, "stop retry", { at: asOf, timeoutMs: RETRY_TIMEOUT_MS });
+    if (sent !== "later") return sent === "sent";
+  }
+  return false;
+}
+
+/**
+ * For the stop hook, after a stop that didn't get through but may later: notes it, and leaves it to a detached process. The reply
+ * goes there through a pipe, never through a file or the command line. In a cloud session nothing is retried (see afterUnsent).
+ */
+export function afterUnsentStop(input: unknown, at: string): Promise<void> {
+  const i = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  if (!isSessionId(i.session_id) || isCloudSession()) return Promise.resolve();
+  writeLastStatus(i.session_id, { status: "idle", at, prompted: false, ...readLastStatus(i.session_id), unsentStop: at });
+  const stop: StopToRetry = { at, input: Object.fromEntries(["hook_event_name", "session_id", "transcript_path", "cwd", "last_assistant_message"].map((k) => [k, i[k]])) };
+  const child = spawn(process.execPath, [path.join(import.meta.dirname, "../scripts/signal-retry.ts")], { detached: true, stdio: ["pipe", "ignore", "ignore"], windowsHide: true });
+  child.unref();
+  return new Promise((done) => {
+    child.on("error", () => done());
+    child.stdin.on("error", () => done());
+    child.stdin.end(JSON.stringify(stop), () => done());
+  });
+}
+
+/**
  * For the signal hook, after a signal that didn't go through but may later (posts paused, no answer in time). A start is sent again from a
  * detached process; an end is noted on this computer, so that a start still waiting doesn't show the session as open, and sent by the next
  * sweep (ended-sweep.ts).
@@ -52,14 +94,19 @@ export function afterUnsent(input: unknown, at: string): void {
   if (i.hook_event_name === "UserPromptSubmit") {
     const item = typeof i.prompt === "string" ? promptItem(i.prompt) : null;
     const last = readLastStatus(i.session_id);
-    if (item) writeLastStatus(i.session_id, { status: "idle", at, prompted: false, ...last, item: { ...item, at } });
+    // The person answered: a stop still to be sent is old news.
+    if (item || last?.unsentStop) writeLastStatus(i.session_id, { status: "idle", at, prompted: false, ...last, ...(item ? { item: { ...item, at } } : {}), unsentStop: undefined });
     return;
   }
   if (isCloudSession()) return;
-  if (i.hook_event_name === "SessionEnd") {
+  if (i.hook_event_name === "PostToolUse") {
+    // Claude works again without the person having written (a background task finished): the stop is old news too.
+    const last = readLastStatus(i.session_id);
+    if (last?.unsentStop) writeLastStatus(i.session_id, { ...last, unsentStop: undefined });
+  } else if (i.hook_event_name === "SessionEnd") {
     // unsent: the sweep at a later session start sends it (ended-sweep.ts).
     const last = readLastStatus(i.session_id);
-    writeLastStatus(i.session_id, { ...last, status: "ended", at, prompted: last?.prompted ?? false, unsent: true });
+    writeLastStatus(i.session_id, { ...last, status: "ended", at, prompted: last?.prompted ?? false, unsent: true, unsentStop: undefined });
   } else if (i.hook_event_name === "SessionStart" && typeof i.transcript_path === "string") {
     const start: StartToRetry = { sessionId: i.session_id, transcriptPath: i.transcript_path, cwd: typeof i.cwd === "string" ? i.cwd : "", at };
     const script = path.join(import.meta.dirname, "../scripts/signal-retry.ts");

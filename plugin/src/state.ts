@@ -239,6 +239,8 @@ export type LastStatus = { status: string; at: string; prompted: boolean; cwd?: 
   heard?: string;
   /** The last answer had news for Claude that a subagent's hook got: the next main one asks again at once. */
   untold?: boolean;
+  /** When the session stopped, while that news still has to reach fwdbuilder (D-090). Gone once the person writes or the session ends. */
+  unsentStop?: string;
 };
 
 function statusFile(sessionId: string): string {
@@ -257,6 +259,7 @@ export function readLastStatus(sessionId: string): LastStatus | null {
       ...(typeof s.cwd === "string" && s.cwd ? { cwd: s.cwd } : {}), ...(s.unsent === true ? { unsent: true } : {}),
       ...(typeof s.item?.id === "string" ? { item: { id: s.item.id, takeOver: s.item.takeOver === true, at: String(s.item.at) } } : {}),
       ...(s.holding === true ? { holding: true } : {}), ...(typeof s.heard === "string" ? { heard: s.heard } : {}), ...(s.untold === true ? { untold: true } : {}),
+      ...(typeof s.unsentStop === "string" ? { unsentStop: s.unsentStop } : {}),
     };
   } catch {
     return null;

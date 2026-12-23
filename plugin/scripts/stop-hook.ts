@@ -4,22 +4,27 @@ import { isSessionId, isTranscriptPath } from "../src/claude-code/paths.ts";
 import { sendSignal } from "../src/signal.ts";
 import { readStdin } from "../src/stdin.ts";
 import { log } from "../src/state.ts";
-import { hookCanPost } from "../src/auth.ts";
+import { hookCanPost, pauseLeft } from "../src/auth.ts";
+import { afterUnsentStop } from "../src/signal-retry.ts";
 
 // Stop hook: start a detached worker and return at once. Never writes to stdout, never blocks the stop.
 async function main(): Promise<void> {
   if (process.env.FWDBUILDER_EXTRACTING === "1") return;
-  // Not connected, a refused token, or the back-off after a failed post: nothing to do (spec §5.5).
-  if (!hookCanPost()) return;
+  const at = new Date().toISOString();
+  // Not connected or a refused token: nothing to do (spec §5.5). In the back-off after a failed post nothing is sent either, but
+  // the stop is, once it is over (D-090).
+  const canPost = hookCanPost();
+  if (!canPost && pauseLeft() === null) return;
   try {
     const input = JSON.parse(await readStdin());
     const transcript = input?.transcript_path;
     const sessionId = input?.session_id;
     if (!isSessionId(sessionId)) throw new Error("bad or missing session_id");
     if (typeof transcript !== "string" || !isTranscriptPath(transcript)) throw new Error("transcript_path is not a Claude transcript");
+    if (!canPost) return await afterUnsentStop(input, at);
     const worker = path.join(import.meta.dirname, "worker.ts");
     spawn(process.execPath, [worker, transcript, sessionId], { detached: true, stdio: "ignore", windowsHide: true }).unref();
-    await sendSignal(input, "stop hook signal");
+    if ((await sendSignal(input, "stop hook signal", { at })) === "later") await afterUnsentStop(input, at);
   } catch (e) {
     log(`stop hook: ${e instanceof Error ? e.message : String(e)}`);
   }
