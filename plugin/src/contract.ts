@@ -69,12 +69,15 @@ export type ClaimResult =
   | { claimed: false; reason: "taken"; notice: ClaimNotice };
 
 /** An agent's session (D-084) asks for its item: the scheduled task's prompt named the agent. */
-export type AgentNextPayload = { agentId: string; placement: Placement; externalId: string };
+/** `canCheck`: this plugin knows the first check (D-086). An older one is told there is nothing to do until its owner has said yes. */
+export type AgentNextPayload = { agentId: string; placement: Placement; externalId: string; canCheck?: boolean };
 export type AgentNextResult =
-  | { go: true; name: string; job: string; appName: string; item: { id: string; title: string; reason: string } }
+  | { go: true; check?: undefined; name: string; job: string; appName: string; item: { id: string; title: string; reason: string } }
   /** An agent across apps (D-085): no item to build; it looks at these apps and adds items. */
-  | { go: true; name: string; job: string; home: { repo: string; folder: string }; apps: { id: string; name: string; repo: string | null }[]; maxItems: number }
-  | { go: false; reason: "no_agent" | "no_app" | "no_session" | "paused" | "max_runs" | "nothing_free" | "already_done" };
+  | { go: true; check?: undefined; name: string; job: string; home: { repo: string; folder: string }; apps: { id: string; name: string; repo: string | null }[]; maxItems: number }
+  /** Its first run (D-086): it says what it understood and what it can reach, and does nothing else. `home` null: it builds on one app. */
+  | { go: true; check: true; name: string; job: string; home: { repo: string; folder: string } | null; apps: { id: string; name: string; repo: string | null }[] }
+  | { go: false; reason: "waiting_ok" | "no_agent" | "no_app" | "no_session" | "paused" | "max_runs" | "nothing_free" | "already_done" };
 /** An agent across apps puts one item on the roadmap of one of its apps, with what it saw. */
 export type AgentAddPayload = { agentId: string; externalId: string; /** The app's id. */ app: string; title: string; reason: string; evidence: string };
 export type AgentAddResult =
@@ -82,7 +85,9 @@ export type AgentAddResult =
   | { added: false; reason: "duplicate"; appName: string; match: { title: string; status: string } }
   | { added: false; reason: "no_run" | "paused" | "no_app" | "max_items" };
 /** How the run ended: the pull request it opened, or why it couldn't. Neither: an agent across apps that is done. */
-export type AgentDonePayload = { agentId: string; externalId: string; prUrl: string | null; note: string | null };
+export type AgentDonePayload = { agentId: string; externalId: string; prUrl: string | null; note: string | null; /** Its home folder holds the person's instructions.md; left out when the plugin can't tell. */ instructions?: boolean };
+/** What an agent answers at its first check (D-086). */
+export type AgentCheckPayload = { agentId: string; externalId: string; understood: string; reach: { what: string; ok: boolean; note: string | null }[]; instructions?: boolean };
 export type AgentDoneResult = { saved: true } | { saved: false; reason: "no_run" | "bad_pr" };
 
 export type ContextResponse = {
@@ -394,6 +399,7 @@ export type SentBodies = {
   "/api/agents/next": AgentNextPayload;
   "/api/agents/add": AgentAddPayload;
   "/api/agents/done": AgentDonePayload;
+  "/api/agents/check": AgentCheckPayload;
   "/api/roadmap-check/input": RoadmapCheckInputPayload;
   "/api/roadmap-check": RoadmapCheckResult;
   "/api/day-plan/input": DayPlanInputPayload;

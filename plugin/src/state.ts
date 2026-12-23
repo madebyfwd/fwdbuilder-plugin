@@ -171,11 +171,26 @@ export function cleanupStatusFiles(now = Date.now()): void {
 
 const acrossRunFile = () => path.join(fwdHome(), "agent-adds-only");
 /**
- * This cloud machine runs an agent across apps (D-085): it adds items only with its own command, which counts them and
- * asks for evidence, so add-item stays shut. A cloud machine lives for one session, so nothing takes this back.
+ * This cloud machine runs an agent across apps (D-085), or an agent's first check (D-086): items go only through the
+ * agent's own command, which counts them and asks for evidence, so add-item stays shut. A cloud machine lives for one
+ * session, so nothing takes this back. `home`: the agent's folder, to see at the end whether it holds instructions.md.
  */
-export function noteAcrossRun(): void {
-  try { fs.writeFileSync(acrossRunFile(), "", { mode: 0o600 }); } catch { /* the run's rules still say it */ }
+export function noteAcrossRun(home: { repo: string; folder: string } | null): void {
+  try { fs.writeFileSync(acrossRunFile(), JSON.stringify(home), { mode: 0o600 }); } catch { /* the run's rules still say it */ }
+}
+/** Whether the agent's home folder holds the person's instructions.md; undefined when its repo isn't found from here. */
+export function homeInstructions(cwd: string, repoRoot: string | null): boolean | undefined {
+  try {
+    const home = JSON.parse(fs.readFileSync(acrossRunFile(), "utf8")) as { repo: string; folder: string } | null;
+    const name = home?.repo.split("/")[1];
+    if (!home || !name) return undefined;
+    // Claude's cloud opens several repos side by side, each in a folder with the repo's name, in any case.
+    const inside = (dir: string) => fs.readdirSync(dir).filter((n) => n.toLowerCase() === name.toLowerCase()).map((n) => path.join(dir, n));
+    // Another owner's repo can have the same name: its remote must be the home.
+    const isHome = (dir: string) => { try { return fs.readFileSync(path.join(dir, ".git", "config"), "utf8").toLowerCase().includes(home.repo.toLowerCase()); } catch { return false; } };
+    const root = [...(repoRoot ? [repoRoot, ...inside(path.dirname(repoRoot))] : []), cwd, ...inside(cwd)].find(isHome);
+    return root ? fs.existsSync(path.join(root, home.folder, "instructions.md")) : undefined;
+  } catch { return undefined; }
 }
 export const isAcrossRunHere = (): boolean => { try { return fs.existsSync(acrossRunFile()); } catch { return false; } };
 

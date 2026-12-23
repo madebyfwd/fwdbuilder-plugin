@@ -1,4 +1,4 @@
-import type { AgentAddPayload, AgentAddResult, AgentDonePayload, AgentDoneResult, AgentNextPayload, AgentNextResult, AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, SignalResponse, ClaimPayload, ClaimResult, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult, QuestionCheckInput, QuestionCheckResult } from "./contract.ts";
+import type { AgentAddPayload, AgentAddResult, AgentCheckPayload, AgentDonePayload, AgentDoneResult, AgentNextPayload, AgentNextResult, AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, SignalResponse, ClaimPayload, ClaimResult, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult, QuestionCheckInput, QuestionCheckResult } from "./contract.ts";
 import { isSpaceFullReply } from "./cap.ts";
 import { recordSent } from "./sent-log.ts";
 import { CLOUD_TOKEN_PLACEHOLDER, needsCloudCheck, postBlock, recordCloudAccepted, recordCloudRefused, recordFailedPost, recordRefusedToken, resolveApi, type Blocked } from "./auth.ts";
@@ -39,6 +39,7 @@ export type FwdApi = {
   agentNext(p: AgentNextPayload, timeoutMs?: number): Promise<AgentNextResult>;
   agentAdd(p: AgentAddPayload, timeoutMs?: number): Promise<AgentAddResult>;
   agentDone(p: AgentDonePayload, timeoutMs?: number): Promise<AgentDoneResult>;
+  agentCheck(p: AgentCheckPayload, timeoutMs?: number): Promise<AgentDoneResult>;
 };
 
 /** A refused or failed POST, with its HTTP status and reply body. */
@@ -199,6 +200,7 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
     agentNext: (p, timeoutMs = 15_000) => post("/api/agents/next", p, timeoutMs) as Promise<AgentNextResult>,
     agentAdd: (p, timeoutMs = 15_000) => post("/api/agents/add", p, timeoutMs) as Promise<AgentAddResult>,
     agentDone: (p, timeoutMs = 15_000) => post("/api/agents/done", p, timeoutMs) as Promise<AgentDoneResult>,
+    agentCheck: (p, timeoutMs = 15_000) => post("/api/agents/check", p, timeoutMs) as Promise<AgentDoneResult>,
     resetExtracted: async () => {
       await post("/api/extracted/reset", {});
     },
