@@ -191,7 +191,11 @@ export type RepoSyncPayload = {
   localOnly: boolean;
   unpushed: number;
   /** `subject`: the tip commit's subject, scrubbed and capped at 200 chars; plugins before 0.3.1 leave it out. */
-  branches: { name: string; pushed: boolean; lastCommitAt: string; ahead: number; subject: string | null }[];
+  branches: {
+    name: string; pushed: boolean; lastCommitAt: string; ahead: number; subject: string | null;
+    /** Its open pull request on GitHub (D-087); null when it has none, left out when this Mac couldn't ask GitHub. */
+    pr?: BranchPull | null;
+  }[];
   days: {
     day: string;
     shas: string;
@@ -202,6 +206,8 @@ export type RepoSyncPayload = {
   }[];
   fetchedAt: string | null;
 };
+
+export type BranchPull = { number: number; title: string; draft: boolean };
 
 export type RepoSyncResponse = { stored: boolean; days: number; closed: number };
 

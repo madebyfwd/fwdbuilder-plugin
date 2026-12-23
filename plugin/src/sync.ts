@@ -6,6 +6,7 @@ import type { FwdApi } from "./api.ts";
 import { isCloudSession } from "./auth.ts";
 import type { RepoSyncPayload, RepoSyncResponse } from "./contract.ts";
 import { scanRepo, whyNoScan } from "./git-scan.ts";
+import { openPulls } from "./pulls.ts";
 import { stripHomePaths } from "./paths.ts";
 import { scrub } from "./scrub.ts";
 import { summarizeDay } from "./ship/summarize.ts";
@@ -64,7 +65,7 @@ export type SyncReason = "not-linked" | "no-commits" | "no-shipping-branch" | "s
 /** `reason` says why nothing was stored: no code link on the server, or the repo could not be scanned (no commits, no shipping branch, git failed). */
 export type SyncResult = RepoSyncResponse & { reason?: SyncReason };
 
-export type SyncDeps = { api: FwdApi; runner?: ClaudeRunner; force?: boolean; sinceDays?: number; now?: Date };
+export type SyncDeps = { api: FwdApi; runner?: ClaudeRunner; force?: boolean; sinceDays?: number; now?: Date; /** Reads the open pull requests; tests replace it. */ pulls?: typeof openPulls };
 
 /**
  * Scans one repo, summarizes the days that changed, and sends the result. Never from a cloud session (D-066): its fresh
@@ -121,6 +122,14 @@ export async function syncRepo(repoRoot: string, deps: SyncDeps): Promise<SyncRe
       }
     }
 
+    // Asked when git fetches, so both tell the same moment. Without an answer the server keeps what it had.
+    const pulls = doFetch && scan.branches.length ? (deps.pulls ?? openPulls)(repoRoot, scan.remote) : null;
+    const pullOf = (name: string) => {
+      const pr = pulls?.get(name);
+      return pr ? { ...pr, title: stripHomePaths(scrub(pr.title)).slice(0, MAX_SUBJECT_CHARS) } : null;
+    };
+    touch();
+
     try {
       const res = await deps.api.repoSync({
         placement,
@@ -130,6 +139,7 @@ export async function syncRepo(repoRoot: string, deps: SyncDeps): Promise<SyncRe
         unpushed: scan.unpushed,
         branches: capBranches(scan.branches.map((b) => ({
           ...b, name: stripHomePaths(scrub(b.name)), subject: b.subject === null ? null : stripHomePaths(scrub(b.subject)).slice(0, MAX_SUBJECT_CHARS),
+          ...(pulls ? { pr: pullOf(b.name) } : {}),
         }))),
         days,
         fetchedAt,
