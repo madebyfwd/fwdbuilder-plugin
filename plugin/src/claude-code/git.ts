@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import type { Placement } from "../contract.ts";
 import { portablePath } from "../paths.ts";
 
@@ -49,6 +51,17 @@ export function gitBranch(cwd: string, timeout = 5000): string | null {
   if (!cwd) return null;
   const b = git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"], timeout);
   return b === "HEAD" ? null : b;
+}
+
+/** True only when it is certain that nothing in the folder is backed up by git: no repo above it, or a repo with no remote. Git too slow to answer is false. */
+export function gitNoRemote(cwd: string, timeout = 5000): boolean {
+  if (!cwd || !fs.existsSync(cwd)) return false;
+  for (let dir = path.resolve(cwd); !fs.existsSync(path.join(dir, ".git")); dir = path.dirname(dir)) if (dir === path.dirname(dir)) return true;
+  try {
+    return execFileSync("git", ["-C", cwd, "remote"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout, windowsHide: true }).trim() === "";
+  } catch {
+    return false;
+  }
 }
 
 /**

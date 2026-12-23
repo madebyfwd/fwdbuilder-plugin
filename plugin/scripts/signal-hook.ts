@@ -5,6 +5,7 @@ import { readStdin } from "../src/stdin.ts";
 import { log } from "../src/state.ts";
 import { hookCanPost, isCloudSession, pauseLeft } from "../src/auth.ts";
 import { afterUnsent } from "../src/signal-retry.ts";
+import { startReread } from "../src/reread.ts";
 import { agentContext, promptAgent } from "../src/agent.ts";
 import { claimContext } from "../src/claim.ts";
 import { spawn } from "node:child_process";
@@ -41,6 +42,8 @@ async function main(): Promise<void> {
     if (!canPost || (await sendSignal(input, "signal hook", { at, onClaim })) === "later") afterUnsent(input, at);
     // At a session start, look for sessions that stopped without their end reaching fwdbuilder (ended-sweep.ts).
     if (input?.hook_event_name === "SessionStart") {
+      // Picked up again: what its last reply asks may never have been said (an older plugin, a lost stop).
+      if (input.source === "resume") startReread(input, at);
       spawn(process.execPath, [path.join(import.meta.dirname, "ended-sweep.ts")], { detached: true, stdio: "ignore", windowsHide: true }).unref();
     }
   } catch (e) {

@@ -3,7 +3,10 @@ import { listSessionFiles, type SessionFile } from "./claude-code/sessions.ts";
 import { projectsDir } from "./claude-code/paths.ts";
 import { runningSessionIds, transcriptCwd } from "./claude-code/running.ts";
 import { sendSignal } from "./signal.ts";
-import { fwdHome, readLastStatus } from "./state.ts";
+import { fwdHome, log, readLastStatus } from "./state.ts";
+import { createApi, type FwdApi } from "./api.ts";
+import { isTranscriptPathForSignal } from "./claude-code/paths.ts";
+import type { OpenSessions } from "./contract.ts";
 import fs from "node:fs";
 
 // A session closed without its end reaching fwdbuilder (posts paused, the terminal killed) stayed on the list for good:
@@ -58,6 +61,31 @@ export function sweepDue(now = Date.now()): boolean {
   return true;
 }
 
-/** What the sweep script runs, after its wait: the transcripts and running sessions of this computer. */
-export const sweepThisComputer = (): Promise<void> =>
-  sweepEnded({ files: listSessionFiles(projectsDir()), running: runningSessionIds() });
+/**
+ * Ends the sessions fwdbuilder still lists that have no transcript left here (D-093): Claude Code deleted it, or never kept one, so
+ * sweepEnded can't see them. Only when the transcript's folder is on this computer: another Mac's sessions are left to that Mac.
+ */
+export async function sweepGone(o: { open: OpenSessions["sessions"]; running: Set<string> | null; send?: SendEnd }): Promise<void> {
+  if (!o.running) return;
+  const send = o.send ?? sendEnd;
+  let sent = 0;
+  for (const s of o.open) {
+    if (sent >= SWEEP_MAX) return;
+    if (o.running.has(s.externalId) || fs.existsSync(s.transcriptRef) || !isTranscriptPathForSignal(s.transcriptRef)) continue;
+    // Newer than anything heard from it, here or there, or it would be ignored.
+    const lastAt = Math.max(Date.parse(s.statusAt) || 0, Date.parse(readLastStatus(s.externalId)?.at ?? "") || 0);
+    const answer = await send({ hook_event_name: "SessionEnd", session_id: s.externalId, transcript_path: s.transcriptRef, cwd: s.cwd ?? "" }, new Date(lastAt + 1).toISOString());
+    if (answer === "later") return;
+    sent++;
+  }
+}
+
+/** What the sweep script runs, after its wait: the transcripts and running sessions of this computer, then the ones only fwdbuilder knows. */
+export async function sweepThisComputer(api: Pick<FwdApi, "openSessions"> = createApi()): Promise<void> {
+  await sweepEnded({ files: listSessionFiles(projectsDir()), running: runningSessionIds() });
+  try {
+    await sweepGone({ open: (await api.openSessions()).sessions ?? [], running: runningSessionIds() });
+  } catch (e) {
+    log(`ended sweep: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}

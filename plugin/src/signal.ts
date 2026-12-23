@@ -1,5 +1,5 @@
 import type { ClaimNotice, Placement, SessionSignal, SignalStatus } from "./contract.ts";
-import { gitBranch, gitPlacement, gitSaved } from "./claude-code/git.ts";
+import { gitBranch, gitNoRemote, gitPlacement, gitSaved } from "./claude-code/git.ts";
 import { isSessionId, isTranscriptPathForSignal } from "./claude-code/paths.ts";
 import { cloudRemoteState, remoteState, type RemoteState } from "./claude-code/remote.ts";
 import { sessionName } from "./claude-code/name.ts";
@@ -125,9 +125,10 @@ export function signalFromHook(
  * A prompt's item that didn't get through (signal-retry.ts) goes with the next signal whose answer Claude can read.
  * Failures are logged, never thrown. "later" when the same signal may go through in a while (see mayWorkLater).
  * `opts.onClaim`: called when Claude must hear about a roadmap item (another session has it, or took it over).
+ * `opts.reread`: an old reply read again (reread.ts), and whether the session's own work is saved. `opts.onSent`: called with what went through.
  * `opts.at`: when it happened, for a signal sent later (signal-retry.ts). `opts.timeoutMs`: how long to wait for an answer.
  */
-export async function sendSignal(input: unknown, source: string, opts: { at?: string; timeoutMs?: number; onClaim?: (notice: ClaimNotice, sessionId: string) => void } = {}): Promise<"sent" | "later" | "no"> {
+export async function sendSignal(input: unknown, source: string, opts: { at?: string; timeoutMs?: number; reread?: { saved: boolean | null }; onSent?: (signal: SessionSignal) => void; onClaim?: (notice: ClaimNotice, sessionId: string) => void } = {}): Promise<"sent" | "later" | "no"> {
   try {
     const i = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
     const sessionId = isSessionId(i.session_id) ? i.session_id : null;
@@ -145,6 +146,11 @@ export async function sendSignal(input: unknown, source: string, opts: { at?: st
     const isPrompt = i.hook_event_name === "UserPromptSubmit";
     const signal = signalFromHook(input, undefined, undefined, opts.at ? () => new Date(opts.at!) : undefined, !last?.prompted);
     if (!signal) return "no";
+    if (signal.needs !== undefined && signal.saved == null && gitNoRemote(signal.placement.cwd, SAVED_GIT_TIMEOUT_MS)) signal.noRemote = true;
+    if (opts.reread) {
+      signal.reread = true;
+      if (signal.needs !== undefined) signal.saved = opts.reread.saved;
+    }
     if (!signal.linkItemId && waits && !subagent && signal.status === "running") {
       signal.linkItemId = waits.id;
       signal.takeOver = waits.takeOver;
@@ -161,6 +167,7 @@ export async function sendSignal(input: unknown, source: string, opts: { at?: st
       ...(answer?.claim && !onClaim ? { untold: true } : {}),
       ...(answer?.claim?.state === "lost" && onClaim ? { heard: answer.claim.itemId } : {}),
     });
+    opts.onSent?.(signal);
     return "sent";
   } catch (e) {
     // Not sent on purpose (not connected, a refused token, the back-off): already logged where it applies.

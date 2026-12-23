@@ -35,8 +35,12 @@ export type SessionSignal = {
    * Claude stops: missing on other signals and from plugins before 0.19.0, which means "don't know".
    */
   needs?: SessionNeeds | null;
-  /** True when everything in the session's folder is committed and pushed; null when git can't tell. Sent with `needs`. */
+  /** True when everything the session did in its folder is committed and pushed; null when git can't tell. Sent with `needs`. */
   saved?: boolean | null;
+  /** True when the folder has no git remote at all, so its files are only on this Mac (D-093). Sent with `needs`. */
+  noRemote?: boolean;
+  /** The last reply read again later (D-093): it adds what wasn't known, and never asks again for a step already ticked. */
+  reread?: boolean;
 };
 
 /** How much a question takes from the person: answer as is, choose, or look at something first. */
@@ -308,6 +312,9 @@ export type QuestionCheckResult = {
   settled: { questionId: string; reason: "decision" | "replaced"; byId: string }[];
 };
 
+/** The person's own sessions fwdbuilder still lists as open, quiet for a while and waiting for nothing (D-093): the plugin ends the ones gone from this Mac. */
+export type OpenSessions = { sessions: { externalId: string; transcriptRef: string; cwd: string | null; statusAt: string }[] };
+
 /** Roadmap cards with no topic yet (D-092), and the topics to choose from. `companyId`: send it back with the result. */
 export type TopicCheckInput = { due: false } | {
   due: true; companyId?: string;
@@ -430,6 +437,7 @@ export type SentBodies = {
   "/api/day-plan": DayPlanResult;
   "/api/question-check/input": EmptyPayload;
   "/api/question-check": QuestionCheckResult;
+  "/api/sessions/open": EmptyPayload;
   "/api/topic-check/input": EmptyPayload;
   "/api/topic-check": TopicCheckResult;
   "/api/step-check/input": StepCheckInputPayload;

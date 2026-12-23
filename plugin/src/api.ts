@@ -1,4 +1,4 @@
-import type { AgentAddPayload, AgentAddResult, AgentCheckPayload, AgentDonePayload, AgentDoneResult, AgentNextPayload, AgentNextResult, AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, SignalResponse, ClaimPayload, ClaimResult, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult, QuestionCheckInput, QuestionCheckResult, StepCheckInput, StepCheckResult, TopicCheckInput, TopicCheckResult } from "./contract.ts";
+import type { AgentAddPayload, AgentAddResult, AgentCheckPayload, AgentDonePayload, AgentDoneResult, AgentNextPayload, AgentNextResult, AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, SignalResponse, ClaimPayload, ClaimResult, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult, QuestionCheckInput, QuestionCheckResult, StepCheckInput, StepCheckResult, TopicCheckInput, TopicCheckResult, OpenSessions } from "./contract.ts";
 import { isSpaceFullReply } from "./cap.ts";
 import { recordSent } from "./sent-log.ts";
 import { CLOUD_TOKEN_PLACEHOLDER, needsCloudCheck, postBlock, recordCloudAccepted, recordCloudRefused, recordFailedPost, recordRefusedToken, resolveApi, type Blocked } from "./auth.ts";
@@ -19,6 +19,8 @@ export type FwdApi = {
   saveDayPlan(p: DayPlanResult): Promise<void>;
   /** Questions that no longer matter (D-081): is a check due, and what Haiku compares. */
   questionCheckInput(): Promise<QuestionCheckInput>;
+  /** Sessions fwdbuilder still lists as open (D-093). */
+  openSessions(): Promise<OpenSessions>;
   /** Roadmap cards with no topic yet (D-092). */
   topicCheckInput(): Promise<TopicCheckInput>;
   saveTopicCheck(r: TopicCheckResult): Promise<void>;
@@ -190,6 +192,11 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
     saveQuestionCheck: async (r) => {
       await post("/api/question-check", r);
     },
+    // A server without the route (an older one) answers 404: nothing to end.
+    openSessions: () => post("/api/sessions/open", {}, 10_000).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 404) return { sessions: [] };
+      throw e;
+    }) as Promise<OpenSessions>,
     // A server without the route (an older one) answers 404: nothing is due.
     topicCheckInput: () => post("/api/topic-check/input", {}, 10_000).catch((e: unknown) => {
       if (e instanceof ApiError && e.status === 404) return { due: false };
