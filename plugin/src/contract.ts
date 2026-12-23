@@ -308,6 +308,15 @@ export type QuestionCheckResult = {
   settled: { questionId: string; reason: "decision" | "replaced"; byId: string }[];
 };
 
+/** Roadmap cards with no topic yet (D-092), and the topics to choose from. `companyId`: send it back with the result. */
+export type TopicCheckInput = { due: false } | {
+  due: true; companyId?: string;
+  topics: { key: string; hint: string }[];
+  items: { id: string; title: string; reason: string }[];
+};
+/** The topic of each card Haiku looked at; null when none fits. */
+export type TopicCheckResult = { companyId?: string; items: { id: string; topic: string | null }[] };
+
 /** A session's manual tasks still open, to see which are done (D-088). `kept`: the person said it isn't, so it is only there to compare. */
 export type StepCheckInputPayload = { externalId: string };
 export type StepCheckInput = { due: false } | { due: true; sessionId: string; asOf: string; steps: { id: string; text: string; kept?: true }[] };
@@ -421,6 +430,8 @@ export type SentBodies = {
   "/api/day-plan": DayPlanResult;
   "/api/question-check/input": EmptyPayload;
   "/api/question-check": QuestionCheckResult;
+  "/api/topic-check/input": EmptyPayload;
+  "/api/topic-check": TopicCheckResult;
   "/api/step-check/input": StepCheckInputPayload;
   "/api/step-check": StepCheckResult;
 };

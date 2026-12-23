@@ -13,6 +13,7 @@ import { writeUpdates } from "../src/update.ts";
 import { runRoadmapCheck } from "../src/roadmap-check.ts";
 import { runDayPlan } from "../src/day-plan.ts";
 import { runQuestionCheck } from "../src/question-check.ts";
+import { runTopicCheck } from "../src/topic-check.ts";
 import { runStepCheck } from "../src/step-check.ts";
 import { sendGithubHint } from "../src/github-hint.ts";
 
@@ -53,6 +54,9 @@ async function main(): Promise<void> {
       // Open questions a later decision or question settled (the server says when a check is due).
       if (!hookCanPost()) return;
       await runQuestionCheck(api);
+      // Roadmap cards with no topic yet, such as the ones this session just added.
+      if (!hookCanPost()) return;
+      await runTopicCheck(api);
     }
     if (!hookCanPost()) return;
     // Competitor profiles and the weekly refresh, last so they never hold up the work above. At most once per 10 minutes; never throws.
