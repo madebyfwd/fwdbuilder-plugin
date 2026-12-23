@@ -308,6 +308,15 @@ export type QuestionCheckResult = {
   settled: { questionId: string; reason: "decision" | "replaced"; byId: string }[];
 };
 
+/** A session's manual tasks still open, to see which are done (D-088). `kept`: the person said it isn't, so it is only there to compare. */
+export type StepCheckInputPayload = { externalId: string };
+export type StepCheckInput = { due: false } | { due: true; sessionId: string; asOf: string; steps: { id: string; text: string; kept?: true }[] };
+/** What Haiku found, each with its proof: words said in the session after the step was asked, or the open step that asks the same. */
+export type StepTick =
+  | { stepId: string; reason: "done" | "dropped"; by: "you" | "claude"; quote: string }
+  | { stepId: string; reason: "repeat"; sameAs: string };
+export type StepCheckResult = { sessionId: string; asOf: string; ticked: StepTick[] };
+
 /** What a new session is told the app's knowledge holds (names only). null: Unsorted or unknown repo. */
 export type KnowledgeToc = {
   appName: string; topics: { topic: string; old: boolean }[]; moreTopics: number;
@@ -412,5 +421,7 @@ export type SentBodies = {
   "/api/day-plan": DayPlanResult;
   "/api/question-check/input": EmptyPayload;
   "/api/question-check": QuestionCheckResult;
+  "/api/step-check/input": StepCheckInputPayload;
+  "/api/step-check": StepCheckResult;
 };
 export type SentRoute = keyof SentBodies;

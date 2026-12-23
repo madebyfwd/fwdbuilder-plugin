@@ -13,6 +13,7 @@ import { writeUpdates } from "../src/update.ts";
 import { runRoadmapCheck } from "../src/roadmap-check.ts";
 import { runDayPlan } from "../src/day-plan.ts";
 import { runQuestionCheck } from "../src/question-check.ts";
+import { runStepCheck } from "../src/step-check.ts";
 import { sendGithubHint } from "../src/github-hint.ts";
 
 // Background worker started by the Stop hook: extract new turns of one transcript. Always exits 0.
@@ -29,6 +30,9 @@ async function main(): Promise<void> {
     // A post failed meanwhile (the back-off) or the token was refused: leave the rest for the next Stop.
     if (!hookCanPost()) return;
     await sendGithubHint(api);
+    // This session's manual tasks: which ones the conversation shows are done. First, so the list is right soon after the reply.
+    await runStepCheck(api, sessionId, transcript);
+    if (!hookCanPost()) return;
     if (r !== "locked") {
       for (const repoRoot of r.repoRoots) {
         try {
