@@ -74,20 +74,35 @@ export type ClaimResult =
 
 /** An agent's session (D-084) asks for its item: the scheduled task's prompt named the agent. */
 /** `canCheck`: this plugin knows the first check (D-086). An older one is told there is nothing to do until its owner has said yes. */
-export type AgentNextPayload = { agentId: string; placement: Placement; externalId: string; canCheck?: boolean };
+/** `canDraft`: it can send drafts (D-097). An older one is told there is nothing to do for an agent that makes content. */
+export type AgentNextPayload = { agentId: string; placement: Placement; externalId: string; canCheck?: boolean; canDraft?: boolean };
+/** What an agent that makes content (D-097) works from: where its numbers come from, its style rules, and the fwdpublish site that gets its drafts. */
+export type AgentContentJob = { data: string; style: string; site: string };
 export type AgentNextResult =
   | { go: true; check?: undefined; name: string; job: string; appName: string; item: { id: string; title: string; reason: string } }
   /** An agent across apps (D-085): no item to build; it looks at these apps and adds items. */
   | { go: true; check?: undefined; name: string; job: string; home: { repo: string; folder: string }; apps: { id: string; name: string; repo: string | null }[]; maxItems: number }
+  /** An agent that makes content (D-097): it makes at most `maxDrafts` drafts about one app and sends them. */
+  | { go: true; check?: undefined; name: string; job: string; home: { repo: string; folder: string }; app: { name: string; repo: string | null }; content: AgentContentJob; maxDrafts: number }
   /** Its first run (D-086): it says what it understood and what it can reach, and does nothing else. `home` null: it builds on one app. */
-  | { go: true; check: true; name: string; job: string; home: { repo: string; folder: string } | null; apps: { id: string; name: string; repo: string | null }[] }
-  | { go: false; reason: "waiting_ok" | "no_agent" | "no_app" | "no_session" | "paused" | "max_runs" | "nothing_free" | "already_done" };
+  | { go: true; check: true; name: string; job: string; home: { repo: string; folder: string } | null; apps: { id: string; name: string; repo: string | null }[]; content?: AgentContentJob }
+  | { go: false; reason: "waiting_ok" | "no_agent" | "no_app" | "no_session" | "paused" | "max_runs" | "nothing_free" | "already_done" | "not_connected" | "no_site" | "old_plugin" };
 /** An agent across apps puts one item on the roadmap of one of its apps, with what it saw. */
 export type AgentAddPayload = { agentId: string; externalId: string; /** The app's id. */ app: string; title: string; reason: string; evidence: string };
 export type AgentAddResult =
   | { added: true; appName: string; title: string; left: number }
   | { added: false; reason: "duplicate"; appName: string; match: { title: string; status: string } }
   | { added: false; reason: "no_run" | "paused" | "no_app" | "max_items" };
+/** One draft (D-097): a chart and its texts, for the person to approve and post in fwdpublish. fwdbuilder passes the picture on and keeps the title, the sources and the link. */
+export type AgentDraftPayload = {
+  agentId: string; externalId: string; title: string; posts: { channel: "linkedin" | "x"; text: string }[];
+  link: string | null; /** A suggested day, YYYY-MM-DD. */ day: string | null;
+  image: { type: "image/png" | "image/jpeg"; /** base64 */ data: string; alt: string } | null; sources: string[];
+};
+export type AgentDraftResult =
+  | { sent: true; url: string; left: number }
+  | { sent: false; reason: "no_run" | "paused" | "max_drafts" | "same_title" | "not_connected" | "no_site" | "unreachable" }
+  | { sent: false; reason: "refused"; message: string };
 /** How the run ended: the pull request it opened, or why it couldn't. Neither: an agent across apps that is done. */
 export type AgentDonePayload = { agentId: string; externalId: string; prUrl: string | null; note: string | null; /** Its home folder holds the person's instructions.md; left out when the plugin can't tell. */ instructions?: boolean };
 /** What an agent answers at its first check (D-086). */
@@ -429,6 +444,7 @@ export type SentBodies = {
   "/api/items/claim": ClaimPayload;
   "/api/agents/next": AgentNextPayload;
   "/api/agents/add": AgentAddPayload;
+  "/api/agents/draft": AgentDraftPayload;
   "/api/agents/done": AgentDonePayload;
   "/api/agents/check": AgentCheckPayload;
   "/api/roadmap-check/input": RoadmapCheckInputPayload;
