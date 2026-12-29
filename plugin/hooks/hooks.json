@@ -70,7 +70,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/signal-hook.ts\"",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/end-hook.ts\"",
             "timeout": 5
           }
         ]

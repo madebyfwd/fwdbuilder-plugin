@@ -17,13 +17,15 @@ export const RETRY_ROUNDS = 4;
 const SPREAD_MS = 30_000;
 /** Nobody waits for the background, so it gives the server longer than a hook can. */
 const RETRY_TIMEOUT_MS = 10_000;
+/** An end's first try comes sooner: the list should soon say the session is closed. */
+const END_SPREAD_MS = 5_000;
 
-const spreadMs = (): number => {
+const spreadMs = (most = SPREAD_MS): number => {
   const v = Number(process.env.FWDBUILDER_RETRY_SPREAD_MS ?? NaN); // for tests
-  return v >= 0 ? v : SPREAD_MS;
+  return v >= 0 ? v : most;
 };
 
-/** A stop to send again: what the hook was given, and when it was. */
+/** A stop or an end to send: what the hook was given, and when it was. */
 export type StopToRetry = { input: Record<string, unknown>; at: string };
 
 type Waiting = { sleep?: (ms: number) => Promise<void>; random?: () => number };
@@ -60,6 +62,25 @@ export async function retryStop({ input, at }: StopToRetry, { sleep = (ms) => ne
     if (sent !== "later") return sent === "sent";
   }
   return false;
+}
+
+/**
+ * Sends a session's end, for the end hook, which can't wait for an answer (end-hook.ts). Noted on this computer first, so that the
+ * sweep sends it if this doesn't. Stops when it is sent, when the session was opened again, or after a few rounds.
+ */
+export async function retryEnd({ input, at }: StopToRetry, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), random = Math.random }: Waiting = {}): Promise<void> {
+  if (!isSessionId(input.session_id) || pauseLeft() === null) return;
+  const before = readLastStatus(input.session_id);
+  if (before && Date.parse(before.at) > Date.parse(at)) return;
+  afterUnsent(input, at);
+  for (let round = 0; round < RETRY_ROUNDS; round++) {
+    const left = pauseLeft();
+    if (left === null) return;
+    await sleep(left + 1 + random() * spreadMs(round ? undefined : END_SPREAD_MS));
+    const last = readLastStatus(input.session_id);
+    if (!last?.unsent || last.at !== at) return;
+    if ((await sendSignal(input, "end hook", { at, timeoutMs: RETRY_TIMEOUT_MS })) !== "later") return;
+  }
 }
 
 /**
