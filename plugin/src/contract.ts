@@ -63,7 +63,8 @@ export type ClaimNotice = {
   /** Who holds it; `mine`: the same person, in another session. */
   by: string; mine: boolean; since: string;
 };
-export type SignalResponse = { sessionId: string; appId: string | null; linked: boolean; claim?: ClaimNotice | null; /** The session has a roadmap item now. */ holding?: boolean };
+export type SignalResponse = { sessionId: string; appId: string | null; linked: boolean; claim?: ClaimNotice | null; /** The session has a roadmap item now. */ holding?: boolean;
+  /** The session should be on a roadmap item (D-099): it is in an app, and not a scheduled agent's run. */ track?: boolean };
 
 /** A session asks for a roadmap item: the app's next free one (`itemId` null), or a named one, taken over when `takeOver`. */
 export type ClaimPayload = { placement: Placement; externalId: string; itemId: string | null; takeOver: boolean };
@@ -71,6 +72,24 @@ export type ClaimResult =
   | { claimed: true; appName: string; item: { id: string; title: string; reason: string } }
   | { claimed: false; reason: "no_app" | "no_session" | "no_item" | "nothing_free" }
   | { claimed: false; reason: "taken"; notice: ClaimNotice };
+
+/** How far a followed item has got (D-099): live is on the live site or released, done is someone saw it work. */
+export type Stage = "building" | "built" | "live" | "done";
+/**
+ * A session is about to build something (D-099): is it on the app's roadmap already? `itemId`: the match the person picked;
+ * `isNew`: they said it is none of them. `proof`: how we'll know it works, in one line.
+ */
+export type StartItemPayload = { placement: Placement; externalId: string; title: string; reason: string; proof: string | null; itemId: string | null; isNew: boolean };
+export type StartItemResult =
+  | { started: true; created: boolean; appName: string; item: { id: string; title: string; proof: string | null }; /** It is one site of something needed on several. */ rollout?: { title: string; live: number; total: number; instructions: string }; /** The person's other open things, when there are 3 or more. */ open: { title: string; stage: Stage }[] }
+  | { started: false; reason: "no_app" | "no_session" | "no_item" | "full" | "agent" }
+  | { started: false; reason: "taken"; notice: ClaimNotice }
+  | { started: false; reason: "done"; match: { id: string; title: string; status: "done" | "dismissed"; closedAt: string | null } }
+  | { started: false; reason: "similar"; matches: { id: string; title: string }[] };
+
+/** How far the session's roadmap item has got (D-099). `text`: what was seen, how we'll know it works, or the next step; `owner`: who that step is for. */
+export type ProgressPayload = { externalId: string; what: "built" | "live" | "seen" | "proof" | "next"; text: string | null; owner: "person" | "session" | null; /** The item start-item gave; without it, the one the session took last. */ itemId: string | null };
+export type ProgressResult = { ok: true; title: string; stage: Stage; proof: string | null } | { ok: false; reason: "no_session" | "no_item" };
 
 /** An agent's session (D-084) asks for its item: the scheduled task's prompt named the agent. */
 /** `canCheck`: this plugin knows the first check (D-086). An older one is told there is nothing to do until its owner has said yes. */
@@ -336,6 +355,27 @@ export type TopicCheckInput = { due: false } | {
   topics: { key: string; hint: string }[];
   items: { id: string; title: string; reason: string }[];
 };
+/** Which of the person's other open sessions works on something (D-102): asked in a few words, by the session `externalId`. */
+export type WhoPayload = { externalId: string; words: string };
+export type WhoResult = { sessions: { externalId: string; name: string | null; app: string | null; on: string | null; working: boolean; lastMovedAt: string }[] };
+/** A line the person threw in, from a session (D-101). */
+export type IdeaPayload = { text: string };
+/** Ideas waiting for a place (D-101), with the person's apps and the open titles closest to them. */
+export type IdeasInput = { due: false } | {
+  due: true;
+  ideas: { id: string; text: string }[];
+  apps: { id: string; name: string; about: string | null }[];
+  items: { id: string; appId: string; title: string }[];
+};
+/** Where Haiku would put one: `appId` null when it isn't clear, `itemId` when it is on that roadmap already, `now` when the person said so. */
+export type IdeaPlace = { id: string; appId: string | null; title: string; reason: string; itemId: string | null; now: boolean };
+export type IdeasPlaced = {
+  placed: { id: string; title: string; appName: string; place: "next" | "later"; matched: boolean }[];
+  /** The ones that wait for the person to say which app. */
+  asking: string[];
+  /** The person's open things, closest to done first. */
+  open: { title: string; stage: Stage }[];
+};
 /** The topic of each card Haiku looked at; null when none fits. */
 export type TopicCheckResult = { companyId?: string; items: { id: string; topic: string | null }[] };
 
@@ -442,6 +482,8 @@ export type SentBodies = {
   "/api/knowledge/results": KnowledgeResults;
   "/api/items/from-session": AddItemPayload;
   "/api/items/claim": ClaimPayload;
+  "/api/items/start": StartItemPayload;
+  "/api/items/progress": ProgressPayload;
   "/api/agents/next": AgentNextPayload;
   "/api/agents/add": AgentAddPayload;
   "/api/agents/draft": AgentDraftPayload;
@@ -456,6 +498,10 @@ export type SentBodies = {
   "/api/sessions/open": EmptyPayload;
   "/api/topic-check/input": EmptyPayload;
   "/api/topic-check": TopicCheckResult;
+  "/api/sessions/who": WhoPayload;
+  "/api/ideas/add": IdeaPayload;
+  "/api/ideas/input": EmptyPayload;
+  "/api/ideas/place": { ideas: IdeaPlace[] };
   "/api/step-check/input": StepCheckInputPayload;
   "/api/step-check": StepCheckResult;
 };

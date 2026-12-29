@@ -164,6 +164,7 @@ export async function sendSignal(input: unknown, source: string, opts: { at?: st
       // The idle reminder and a start say nothing about the reply: a stop still to be sent stays so (signal-retry.ts).
       ...(last?.unsentStop && signal.status === "idle" && i.hook_event_name !== "Stop" ? { unsentStop: last.unsentStop } : {}),
       ...(waits && !signal.linkItemId ? { item: waits } : {}), ...(answer?.holding ? { holding: true } : {}),
+      ...(answer?.track ? { track: true } : {}), ...(last?.reminded && !answer?.holding ? { reminded: true } : {}),
       ...(answer?.claim && !onClaim ? { untold: true } : {}),
       ...(answer?.claim?.state === "lost" && onClaim ? { heard: answer.claim.itemId } : {}),
     });

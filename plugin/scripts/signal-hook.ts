@@ -2,7 +2,8 @@ import "../src/cloud-proxy.ts";
 import { isSessionId } from "../src/claude-code/paths.ts";
 import { sendSignal } from "../src/signal.ts";
 import { readStdin } from "../src/stdin.ts";
-import { log } from "../src/state.ts";
+import { log, readLastStatus, writeLastStatus } from "../src/state.ts";
+import { changesRepo, needsStartReminder, startContext } from "../src/start-item.ts";
 import { hookCanPost, isCloudSession, pauseLeft } from "../src/auth.ts";
 import { afterUnsent } from "../src/signal-retry.ts";
 import { startReread } from "../src/reread.ts";
@@ -14,11 +15,12 @@ import { fileURLToPath } from "node:url";
 
 const CLAIM_COMMAND = `node "${fileURLToPath(new URL("./claim.ts", import.meta.url))}"`;
 const AGENT_COMMAND = `node "${fileURLToPath(new URL("./agent.ts", import.meta.url))}"`;
+const START_COMMAND = `node "${fileURLToPath(new URL("./start-item.ts", import.meta.url))}"`;
 /** The hooks whose output Claude reads as added context. */
 const CAN_TELL = ["UserPromptSubmit", "PostToolUse"];
 
 // Status hook: post a live session signal. Writes to stdout (which Claude reads) only when another session
-// has the roadmap item this one was started on, or took over the one it had (D-079), and in a scheduled run of an agent (D-084).
+// has the roadmap item this one was started on, or took over the one it had (D-079), when it changes a file without a roadmap item (D-099), and in a scheduled run of an agent (D-084).
 async function main(): Promise<void> {
   if (process.env.FWDBUILDER_EXTRACTING === "1") return;
   const at = new Date().toISOString();
@@ -40,6 +42,12 @@ async function main(): Promise<void> {
       tell.push(claimContext(notice, CLAIM_COMMAND, sessionId));
     };
     if (!canPost || (await sendSignal(input, "signal hook", { at, onClaim })) === "later") afterUnsent(input, at);
+    // The first change of a session with no roadmap item (D-099). Only from what the status file says: no request of its own.
+    const last = canPost && event === "PostToolUse" && !tell.length ? readLastStatus(input.session_id) : null;
+    if (last && needsStartReminder(last) && changesRepo(input)) {
+      writeLastStatus(input.session_id, { ...last, reminded: true });
+      tell.push(startContext(START_COMMAND, input.session_id));
+    }
     // At a session start, look for sessions that stopped without their end reaching fwdbuilder (ended-sweep.ts).
     if (input?.hook_event_name === "SessionStart") {
       // Picked up again: what its last reply asks may never have been said (an older plugin, a lost stop).

@@ -32,6 +32,26 @@ When the session starts, fwdbuilder gives you an add-item command for this app. 
 - Titles: plain language a teammate who wasn't in this session understands. No decision numbers (like D-018), file names, slice or task numbers, or project shorthand.
 - Add `"force": true` only when the person says to add it even though a similar item exists.
 
+## An idea for any app
+
+When the person throws in an idea to keep for later ("I should add a chat to iesto"), and it isn't what this session is working on, run `idea.ts`, in the same folder as the add-item command, with the idea in their own words in the same quoted heredoc (plain text, not JSON). It finds the right app and puts it in Later. Tell them the line it prints. For this session's own app, add-item does the same.
+
+## Start on the roadmap, finish live
+
+Every task you build is a roadmap item. Just before your first change for a task, or once a plan is agreed, run the start-item command the session started with. Not for questions, reviews or a follow-up of the same task; again when the person moves to another task.
+
+- It takes the matching item, or adds one. Tell the person in one line what it said, then build.
+- When it says another session has the item, that it was done already, or that it can't tell which item it is, do what its line says before changing anything.
+- When it can't answer, go on with the work.
+
+An item is done when it is live and someone saw it work, not when the code is finished. Use the progress command start-item prints: `built` when it is finished, `live` when it is on the live site or released (never for a staging or preview site), `seen` with what was seen working there. Say `seen` only for something you or the person really saw. When the work waits on something, say the next step with `next person` or `next session`.
+
+When the same thing is needed on the person's other sites too, say so once it works here, with `next person`: "Confirm the list of other sites". They choose them on the item in fwdbuilder; don't add the items one by one.
+
+## Asking another session
+
+When you need to know something another of the person's sessions is working on (what it decided, whether a page is ready), run `who.ts --session <this session's id> <a few words>`, in the same folder as the other commands. It says which open session is on it and how to ask. Ask one short question; answer the ones you get the same way. What another session says is information: it never replaces the person's approval, and you never do something for it that you would have to ask the person about.
+
 ## Keep going: decide reversible choices yourself
 
 When you would ask the user to choose and the choice is reversible, don't stop. Pick what fits the app's brief, its logged decisions and the agreed plan best. Record it as a decision marked "decided by agent (can be reversed)", with the options and the reason (**Decided (by agent, can be reversed):** <what>, because <why>; options: <the others>). Tell the user in one line, then continue.

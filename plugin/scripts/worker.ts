@@ -14,6 +14,7 @@ import { runRoadmapCheck } from "../src/roadmap-check.ts";
 import { runDayPlan } from "../src/day-plan.ts";
 import { runQuestionCheck } from "../src/question-check.ts";
 import { runTopicCheck } from "../src/topic-check.ts";
+import { runIdeaCheck } from "../src/idea-check.ts";
 import { runStepCheck } from "../src/step-check.ts";
 import { sendGithubHint } from "../src/github-hint.ts";
 
@@ -33,6 +34,9 @@ async function main(): Promise<void> {
     await sendGithubHint(api);
     // This session's manual tasks: which ones the conversation shows are done. First, so the list is right soon after the reply.
     await runStepCheck(api, sessionId, transcript);
+    if (!hookCanPost()) return;
+    // Ideas the person threw in, soon after they did.
+    await runIdeaCheck(api);
     if (!hookCanPost()) return;
     if (r !== "locked") {
       for (const repoRoot of r.repoRoots) {

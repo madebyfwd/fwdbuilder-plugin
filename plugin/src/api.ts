@@ -1,4 +1,4 @@
-import type { AgentAddPayload, AgentAddResult, AgentDraftPayload, AgentDraftResult, AgentCheckPayload, AgentDonePayload, AgentDoneResult, AgentNextPayload, AgentNextResult, AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, SignalResponse, ClaimPayload, ClaimResult, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult, QuestionCheckInput, QuestionCheckResult, StepCheckInput, StepCheckResult, TopicCheckInput, TopicCheckResult, OpenSessions } from "./contract.ts";
+import type { AgentAddPayload, AgentAddResult, AgentDraftPayload, AgentDraftResult, AgentCheckPayload, AgentDonePayload, AgentDoneResult, AgentNextPayload, AgentNextResult, AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, SignalResponse, ClaimPayload, StartItemPayload, StartItemResult, ProgressPayload, ProgressResult, ClaimResult, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult, QuestionCheckInput, QuestionCheckResult, StepCheckInput, StepCheckResult, IdeaPlace, IdeasInput, IdeasPlaced, WhoPayload, WhoResult, TopicCheckInput, TopicCheckResult, OpenSessions } from "./contract.ts";
 import { isSpaceFullReply } from "./cap.ts";
 import { recordSent } from "./sent-log.ts";
 import { CLOUD_TOKEN_PLACEHOLDER, needsCloudCheck, postBlock, recordCloudAccepted, recordCloudRefused, recordFailedPost, recordRefusedToken, resolveApi, type Blocked } from "./auth.ts";
@@ -23,6 +23,10 @@ export type FwdApi = {
   openSessions(): Promise<OpenSessions>;
   /** Roadmap cards with no topic yet (D-092). */
   topicCheckInput(): Promise<TopicCheckInput>;
+  /** A line the person threw in; then the ones waiting for a place, and where they go (D-101). */
+  addIdea(text: string): Promise<{ id: string }>;
+  ideasInput(): Promise<IdeasInput>;
+  placeIdeas(ideas: IdeaPlace[]): Promise<IdeasPlaced>;
   saveTopicCheck(r: TopicCheckResult): Promise<void>;
   stepCheckInput(externalId: string): Promise<StepCheckInput>;
   saveStepCheck(r: StepCheckResult): Promise<void>;
@@ -42,6 +46,10 @@ export type FwdApi = {
   addItem(p: AddItemPayload, timeoutMs?: number): Promise<AddItemResult>;
   /** The app's next free roadmap item for this session, or a named one (D-079). */
   claim(p: ClaimPayload, timeoutMs?: number): Promise<ClaimResult>;
+  startItem(p: StartItemPayload, timeoutMs?: number): Promise<StartItemResult>;
+  progress(p: ProgressPayload, timeoutMs?: number): Promise<ProgressResult>;
+  /** Which of the person's other open sessions works on something (D-102). */
+  who(p: WhoPayload): Promise<WhoResult>;
   /** A scheduled run of an agent (D-084): its job and one item, then how it ended. */
   agentNext(p: AgentNextPayload, timeoutMs?: number): Promise<AgentNextResult>;
   agentAdd(p: AgentAddPayload, timeoutMs?: number): Promise<AgentAddResult>;
@@ -203,6 +211,13 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
       if (e instanceof ApiError && e.status === 404) return { due: false };
       throw e;
     }) as Promise<TopicCheckInput>,
+    addIdea: (text) => post("/api/ideas/add", { text }, 10_000) as Promise<{ id: string }>,
+    // A server without the route (an older one) answers 404: nothing is due.
+    ideasInput: () => post("/api/ideas/input", {}, 10_000).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 404) return { due: false };
+      throw e;
+    }) as Promise<IdeasInput>,
+    placeIdeas: (ideas) => post("/api/ideas/place", { ideas }, 10_000) as Promise<IdeasPlaced>,
     saveTopicCheck: async (r) => {
       await post("/api/topic-check", r);
     },
@@ -225,6 +240,9 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
     knowledgeWork: (timeoutMs = 5_000) => post("/api/knowledge/work", {}, timeoutMs) as Promise<KnowledgeWork>,
     knowledgeResults: (r, timeoutMs = 30_000) => post("/api/knowledge/results", r, timeoutMs) as Promise<KnowledgeResultsResponse>,
     addItem: (p, timeoutMs = 5_000) => post("/api/items/from-session", p, timeoutMs) as Promise<AddItemResult>,
+    startItem: (p, timeoutMs = 5_000) => post("/api/items/start", p, timeoutMs) as Promise<StartItemResult>,
+    who: (p) => post("/api/sessions/who", p, 5_000) as Promise<WhoResult>,
+    progress: (p, timeoutMs = 5_000) => post("/api/items/progress", p, timeoutMs) as Promise<ProgressResult>,
     claim: (p, timeoutMs = 5_000) => post("/api/items/claim", p, timeoutMs) as Promise<ClaimResult>,
     agentNext: (p, timeoutMs = 15_000) => post("/api/agents/next", p, timeoutMs) as Promise<AgentNextResult>,
     agentAdd: (p, timeoutMs = 15_000) => post("/api/agents/add", p, timeoutMs) as Promise<AgentAddResult>,

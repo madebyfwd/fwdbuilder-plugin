@@ -235,6 +235,8 @@ export type LastStatus = { status: string; at: string; prompted: boolean; cwd?: 
   item?: { id: string; takeOver: boolean; at: string };
   /** The session has a roadmap item. */
   holding?: boolean;
+  /** fwdbuilder says it should have one (D-099); and Claude was told so, once per task. */
+  track?: boolean; reminded?: boolean;
   /** An item Claude was told it lost, not yet confirmed to fwdbuilder. */
   heard?: string;
   /** The last answer had news for Claude that a subagent's hook got: the next main one asks again at once. */
@@ -258,7 +260,7 @@ export function readLastStatus(sessionId: string): LastStatus | null {
       status: s.status, at: typeof s.at === "string" ? s.at : "", prompted: s.prompted === true,
       ...(typeof s.cwd === "string" && s.cwd ? { cwd: s.cwd } : {}), ...(s.unsent === true ? { unsent: true } : {}),
       ...(typeof s.item?.id === "string" ? { item: { id: s.item.id, takeOver: s.item.takeOver === true, at: String(s.item.at) } } : {}),
-      ...(s.holding === true ? { holding: true } : {}), ...(typeof s.heard === "string" ? { heard: s.heard } : {}), ...(s.untold === true ? { untold: true } : {}),
+      ...(s.holding === true ? { holding: true } : {}), ...(s.track === true ? { track: true } : {}), ...(s.reminded === true ? { reminded: true } : {}), ...(typeof s.heard === "string" ? { heard: s.heard } : {}), ...(s.untold === true ? { untold: true } : {}),
       ...(typeof s.unsentStop === "string" ? { unsentStop: s.unsentStop } : {}),
     };
   } catch {
