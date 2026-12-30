@@ -376,6 +376,27 @@ export type IdeasPlaced = {
   /** The person's open things, closest to done first. */
   open: { title: string; stage: Stage }[];
 };
+/**
+ * A message to the person's product agent (D-107), with what it needs to answer: their apps, what is on the roadmaps (in order, the
+ * started things first), what they picked for today, and the last few messages. The answer comes from Claude on their own computer.
+ */
+export type AgentMessageInput = { due: false } | {
+  due: true; id: string; text: string; now: string;
+  apps: { id: string; name: string; about: string | null }[];
+  items: { id: string; appId: string; title: string; place: "next" | "later"; state: string | null }[];
+  /** Their own goals. */
+  goals: { appId: string; text: string }[];
+  today: string[];
+  before: { text: string; answer: string; changes: "made" | "not made" | "none" }[];
+};
+/** One change it proposes. Nothing changes until the person says yes; fwdbuilder checks each id again. */
+export type AgentMessageChange = { why: string } & (
+  | { do: "today" | "later" | "drop"; itemId: string }
+  | { do: "next"; itemId: string; beforeId: string | null }
+  | { do: "rename"; itemId: string; title: string }
+  | { do: "add"; appId: string; title: string; now: boolean }
+  | { do: "together"; itemIds: string[] });
+export type AgentMessageAnswer = { id: string; answer: string; plansDay: boolean; changes: AgentMessageChange[] };
 /** The topic of each card Haiku looked at; null when none fits. */
 export type TopicCheckResult = { companyId?: string; items: { id: string; topic: string | null }[] };
 
@@ -502,6 +523,8 @@ export type SentBodies = {
   "/api/ideas/add": IdeaPayload;
   "/api/ideas/input": EmptyPayload;
   "/api/ideas/place": { ideas: IdeaPlace[] };
+  "/api/messages/input": EmptyPayload;
+  "/api/messages/answer": AgentMessageAnswer;
   "/api/step-check/input": StepCheckInputPayload;
   "/api/step-check": StepCheckResult;
 };

@@ -14,6 +14,7 @@ import { runRoadmapCheck } from "../src/roadmap-check.ts";
 import { runDayPlan } from "../src/day-plan.ts";
 import { runQuestionCheck } from "../src/question-check.ts";
 import { runTopicCheck } from "../src/topic-check.ts";
+import { runMessageCheck } from "../src/message-check.ts";
 import { runIdeaCheck } from "../src/idea-check.ts";
 import { runStepCheck } from "../src/step-check.ts";
 import { sendGithubHint } from "../src/github-hint.ts";
@@ -32,6 +33,9 @@ async function main(): Promise<void> {
     // A post failed meanwhile (the back-off) or the token was refused: leave the rest for the next Stop.
     if (!hookCanPost()) return;
     await sendGithubHint(api);
+    // What the person told their product agent on Today: they wait for it.
+    await runMessageCheck(api);
+    if (!hookCanPost()) return;
     // This session's manual tasks: which ones the conversation shows are done. First, so the list is right soon after the reply.
     await runStepCheck(api, sessionId, transcript);
     if (!hookCanPost()) return;

@@ -1,4 +1,4 @@
-import type { AgentAddPayload, AgentAddResult, AgentDraftPayload, AgentDraftResult, AgentCheckPayload, AgentDonePayload, AgentDoneResult, AgentNextPayload, AgentNextResult, AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, SignalResponse, ClaimPayload, StartItemPayload, StartItemResult, ProgressPayload, ProgressResult, ClaimResult, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult, QuestionCheckInput, QuestionCheckResult, StepCheckInput, StepCheckResult, IdeaPlace, IdeasInput, IdeasPlaced, WhoPayload, WhoResult, TopicCheckInput, TopicCheckResult, OpenSessions } from "./contract.ts";
+import type { AgentMessageAnswer, AgentMessageInput, AgentAddPayload, AgentAddResult, AgentDraftPayload, AgentDraftResult, AgentCheckPayload, AgentDonePayload, AgentDoneResult, AgentNextPayload, AgentNextResult, AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, SignalResponse, ClaimPayload, StartItemPayload, StartItemResult, ProgressPayload, ProgressResult, ClaimResult, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult, QuestionCheckInput, QuestionCheckResult, StepCheckInput, StepCheckResult, IdeaPlace, IdeasInput, IdeasPlaced, WhoPayload, WhoResult, TopicCheckInput, TopicCheckResult, OpenSessions } from "./contract.ts";
 import { isSpaceFullReply } from "./cap.ts";
 import { recordSent } from "./sent-log.ts";
 import { CLOUD_TOKEN_PLACEHOLDER, needsCloudCheck, postBlock, recordCloudAccepted, recordCloudRefused, recordFailedPost, recordRefusedToken, resolveApi, type Blocked } from "./auth.ts";
@@ -25,6 +25,8 @@ export type FwdApi = {
   topicCheckInput(): Promise<TopicCheckInput>;
   /** A line the person threw in; then the ones waiting for a place, and where they go (D-101). */
   addIdea(text: string): Promise<{ id: string }>;
+  messagesInput(): Promise<AgentMessageInput>;
+  answerMessage(a: AgentMessageAnswer): Promise<void>;
   ideasInput(): Promise<IdeasInput>;
   placeIdeas(ideas: IdeaPlace[]): Promise<IdeasPlaced>;
   saveTopicCheck(r: TopicCheckResult): Promise<void>;
@@ -211,6 +213,14 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
       if (e instanceof ApiError && e.status === 404) return { due: false };
       throw e;
     }) as Promise<TopicCheckInput>,
+    // A server without the route (an older one) answers 404: nothing is due.
+    messagesInput: () => post("/api/messages/input", {}, 10_000).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 404) return { due: false };
+      throw e;
+    }) as Promise<AgentMessageInput>,
+    answerMessage: async (a) => {
+      await post("/api/messages/answer", a, 10_000);
+    },
     addIdea: (text) => post("/api/ideas/add", { text }, 10_000) as Promise<{ id: string }>,
     // A server without the route (an older one) answers 404: nothing is due.
     ideasInput: () => post("/api/ideas/input", {}, 10_000).catch((e: unknown) => {
