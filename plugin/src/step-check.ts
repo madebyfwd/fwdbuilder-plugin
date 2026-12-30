@@ -68,23 +68,23 @@ For each one:
 
 const safe = (s: string) => stripHomePaths(scrub(s)).replace(/<\/facts\s*>/gi, "<\\/facts>");
 /** Compared without case, spacing or markdown marks. */
-const norm = (s: string) => s.replace(/[*_`"“”«»]/g, "").replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
+export const norm = (s: string) => s.replace(/[*_`"“”«»]/g, "").replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
 /** The same task: by its letters and digits, so anything the server takes as the same (normalizeTitle) is the same here too. */
-const key = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+export const key = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 /** The tasks a reply asks for, read and scrubbed as they were when they were sent. */
-const asks = (t: Turn): string[] => (t.role === "assistant" ? needsFromReply(t.text)?.steps ?? [] : []).map(key);
+export const asks = (t: Turn): string[] => (t.role === "assistant" ? needsFromReply(t.text)?.steps ?? [] : []).map(key);
 const SMALL = new Set("a an and the to of in on at for from with your you my it its is as by or then after before le la les un une des du de et ou au aux en sur pour par ton ta tes votre vos el los las y del con tu su".split(" "));
-const wordsOf = (s: string) => new Set(s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !SMALL.has(w)));
+export const wordsOf = (s: string) => new Set(s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !SMALL.has(w)));
 /** Whether `kept` plausibly asks for all of `s`. "Merge pull request 8" and "Merge pull request 12" differ by their number. */
-function covers(kept: string, s: string): boolean {
+export function covers(kept: string, s: string, share: number = SAME): boolean {
   const [a, b] = [wordsOf(s), wordsOf(kept)];
   const numbers = (w: Set<string>) => [...w].filter((x) => /\p{N}/u.test(x)).sort().join(" ");
-  return a.size > 0 && numbers(a) === numbers(b) && [...a].filter((w) => b.has(w)).length / a.size >= SAME;
+  return a.size > 0 && numbers(a) === numbers(b) && [...a].filter((w) => b.has(w)).length / a.size >= share;
 }
 /** Agreeing isn't doing. */
-const ONLY_YES = /^(ok(ay)?|yes|yep|yeah|sure|fine|oui|d'accord|s[ií]|vale)[\s.!,]*$/;
+export const ONLY_YES = /^(ok(ay)?|yes|yep|yeah|sure|fine|oui|d'accord|s[ií]|vale)[\s.!,]*$/;
 /** The words are in the text, whole: "paid" isn't in "unpaid". */
-const holds = (text: string, words: string) => {
+export const holds = (text: string, words: string) => {
   const edge = (c: string | undefined) => !c || !/[\p{L}\p{N}]/u.test(c);
   for (let i = text.indexOf(words); i >= 0; i = text.indexOf(words, i + 1)) {
     if ((edge(text[i - 1]) || edge(words[0])) && (edge(text[i + words.length]) || edge(words.at(-1)))) return true;
@@ -92,10 +92,10 @@ const holds = (text: string, words: string) => {
   return false;
 };
 /** Text the person pasted: someone else's words, or an older message. */
-const PASTED = /<pasted_content\b[^>]*>[\s\S]*?(<\/pasted_content\b[^>]*>|$)/g;
+export const PASTED = /<pasted_content\b[^>]*>[\s\S]*?(<\/pasted_content\b[^>]*>|$)/g;
 
 /** Messages Claude Code writes in the person's place: not their words. */
-const NOT_THEIRS = /^\s*(<|\[(system|request interrupted)|another claude session|this session is being continued)/i;
+export const NOT_THEIRS = /^\s*(<|\[(system|request interrupted)|another claude session|this session is being continued)/i;
 
 /** The end of the conversation, without files Claude wrote and what the person didn't say themselves. */
 export function lastTurns(transcript: string): Turn[] {
@@ -107,7 +107,7 @@ export function lastTurns(transcript: string): Turn[] {
 }
 
 /** Cut between characters: half an emoji can't be saved. */
-function short(s: string): string {
+export function short(s: string): string {
   if (s.length <= QUOTE) return s;
   let out = "";
   for (const c of s) { if (out.length + c.length > QUOTE - 1) break; out += c; }

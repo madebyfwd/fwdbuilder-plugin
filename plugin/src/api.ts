@@ -1,4 +1,4 @@
-import type { AgentMessageAnswer, AgentMessageInput, AgentAddPayload, AgentAddResult, AgentDraftPayload, AgentDraftResult, AgentCheckPayload, AgentDonePayload, AgentDoneResult, AgentNextPayload, AgentNextResult, AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, SignalResponse, ClaimPayload, StartItemPayload, StartItemResult, ProgressPayload, ProgressResult, ClaimResult, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult, QuestionCheckInput, QuestionCheckResult, StepCheckInput, StepCheckResult, IdeaPlace, IdeasInput, IdeasPlaced, WhoPayload, WhoResult, TopicCheckInput, TopicCheckResult, OpenSessions } from "./contract.ts";
+import type { AgentMessageAnswer, AgentMessageInput, AgentAddPayload, AgentAddResult, AgentDraftPayload, AgentDraftResult, AgentCheckPayload, AgentDonePayload, AgentDoneResult, AgentNextPayload, AgentNextResult, AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, SignalResponse, ClaimPayload, StartItemPayload, StartItemResult, ProgressPayload, ProgressResult, ClaimResult, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult, QuestionCheckInput, QuestionCheckResult, StepCheckInput, TaskClean, TaskCleanInput, StepCheckResult, IdeaPlace, IdeasInput, IdeasPlaced, WhoPayload, WhoResult, TopicCheckInput, TopicCheckResult, OpenSessions } from "./contract.ts";
 import { isSpaceFullReply } from "./cap.ts";
 import { recordSent } from "./sent-log.ts";
 import { CLOUD_TOKEN_PLACEHOLDER, needsCloudCheck, postBlock, recordCloudAccepted, recordCloudRefused, recordFailedPost, recordRefusedToken, resolveApi, type Blocked } from "./auth.ts";
@@ -32,6 +32,8 @@ export type FwdApi = {
   saveTopicCheck(r: TopicCheckResult): Promise<void>;
   stepCheckInput(externalId: string): Promise<StepCheckInput>;
   saveStepCheck(r: StepCheckResult): Promise<void>;
+  taskCleanInput(): Promise<TaskCleanInput>;
+  saveTaskClean(r: TaskClean): Promise<void>;
   saveQuestionCheck(r: QuestionCheckResult): Promise<void>;
   /** The answer may say another session has the roadmap item (D-079); servers before it say nothing about that. */
   signal(s: SessionSignal, timeoutMs?: number): Promise<SignalResponse | undefined>;
@@ -238,6 +240,14 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
     }) as Promise<StepCheckInput>,
     saveStepCheck: async (r) => {
       await post("/api/step-check", r);
+    },
+    // A server without the route (an older one) answers 404: nothing is due.
+    taskCleanInput: () => post("/api/task-clean/input", {}, 10_000).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 404) return { due: false };
+      throw e;
+    }) as Promise<TaskCleanInput>,
+    saveTaskClean: async (r) => {
+      await post("/api/task-clean", r, 15_000);
     },
     ingest: (p) => post("/api/ingest", p) as Promise<IngestResponse>,
     signal: (s, timeoutMs = 1500) => post("/api/sessions/signal", s, timeoutMs) as Promise<SignalResponse | undefined>,

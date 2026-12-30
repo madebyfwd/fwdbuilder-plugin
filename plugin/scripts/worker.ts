@@ -16,6 +16,7 @@ import { runQuestionCheck } from "../src/question-check.ts";
 import { runTopicCheck } from "../src/topic-check.ts";
 import { runMessageCheck } from "../src/message-check.ts";
 import { runIdeaCheck } from "../src/idea-check.ts";
+import { runTaskClean } from "../src/task-clean.ts";
 import { runStepCheck } from "../src/step-check.ts";
 import { sendGithubHint } from "../src/github-hint.ts";
 
@@ -66,6 +67,9 @@ async function main(): Promise<void> {
       if (!hookCanPost()) return;
       await runTopicCheck(api);
     }
+    if (!hookCanPost()) return;
+    // Every open manual task, also of closed sessions: which ones are done elsewhere or no longer matter (the server says when, once a day).
+    await runTaskClean(api);
     if (!hookCanPost()) return;
     // Competitor profiles and the weekly refresh, last so they never hold up the work above. At most once per 10 minutes; never throws.
     await runKnowledgeWork(api);

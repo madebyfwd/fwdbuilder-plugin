@@ -409,6 +409,20 @@ export type StepTick =
   | { stepId: string; reason: "repeat"; sameAs: string };
 export type StepCheckResult = { sessionId: string; asOf: string; ticked: StepTick[] };
 
+/** Every manual task still open, to clean the list up once a day (D-109). `live`: its session is still there. `kept`: the person put it back. */
+export type TaskCleanTask = { id: string; externalId: string; session: string | null; text: string; askedAt: string | null; live: boolean; kept?: true;
+  /** When the daily cleanup last looked at it: only what was said since is new. */
+  lookedAt?: string };
+export type TaskCleanInput = { due: false } | { due: true; asOf: string; tasks: TaskCleanTask[] };
+/** Why a task can go: words said later in any session, its pull request, its session that is gone, private life, or a task that asks the same. */
+export type TaskFound =
+  | { stepId: string; reason: "done" | "dropped"; by: "you" | "claude"; quote: string; saidAt: string }
+  | { stepId: string; reason: "pull"; number: number; merged: boolean }
+  | { stepId: string; reason: "session_gone" | "personal" }
+  | { stepId: string; reason: "repeat"; sameAs: string };
+/** `care`: tasks that never count as outdated (money, law, someone waiting). `checked`: the ones looked at. */
+export type TaskClean = { asOf: string; found: TaskFound[]; care: string[]; checked: string[] };
+
 /** What a new session is told the app's knowledge holds (names only). null: Unsorted or unknown repo. */
 export type KnowledgeToc = {
   appName: string; topics: { topic: string; old: boolean }[]; moreTopics: number;
@@ -527,5 +541,7 @@ export type SentBodies = {
   "/api/messages/answer": AgentMessageAnswer;
   "/api/step-check/input": StepCheckInputPayload;
   "/api/step-check": StepCheckResult;
+  "/api/task-clean/input": EmptyPayload;
+  "/api/task-clean": TaskClean;
 };
 export type SentRoute = keyof SentBodies;
