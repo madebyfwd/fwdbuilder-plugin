@@ -1,4 +1,4 @@
-import type { AgentMessageAnswer, AgentMessageInput, AgentAddPayload, AgentAddResult, AgentDraftPayload, AgentDraftResult, AgentCheckPayload, AgentDonePayload, AgentDoneResult, AgentNextPayload, AgentNextResult, AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, SignalResponse, ClaimPayload, StartItemPayload, StartItemResult, ProgressPayload, ProgressResult, ClaimResult, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult, QuestionCheckInput, QuestionCheckResult, StepCheckInput, TaskClean, TaskCleanInput, StepCheckResult, IdeaPlace, IdeasInput, IdeasPlaced, WhoPayload, WhoResult, TopicCheckInput, TopicCheckResult, OpenSessions } from "./contract.ts";
+import type { AgentMessageAnswer, AgentMessageInput, SessionMail, SessionMailPayload, AgentAddPayload, AgentAddResult, AgentDraftPayload, AgentDraftResult, AgentCheckPayload, AgentDonePayload, AgentDoneResult, AgentNextPayload, AgentNextResult, AddItemPayload, AddItemResult, ContextResponse, KnowledgeDetails, KnowledgeKind, KnowledgeResults, KnowledgeResultsResponse, KnowledgeToc, KnowledgeWork, SentBodies, SentRoute, SessionSignal, SignalResponse, ClaimPayload, StartItemPayload, StartItemResult, ProgressPayload, ProgressResult, ClaimResult, IngestPayload, IngestResponse, Placement, RepoContextResponse, RepoSyncPayload, RepoSyncResponse, UpdateInputResponse, UpdatePayload, RoadmapCheckInput, RoadmapCheckResult, DayPlanInput, DayPlanResult, QuestionCheckInput, QuestionCheckResult, StepCheckInput, TaskClean, TaskCleanInput, StepCheckResult, IdeaPlace, IdeasInput, IdeasPlaced, WhoPayload, WhoResult, TopicCheckInput, TopicCheckResult, OpenSessions } from "./contract.ts";
 import { isSpaceFullReply } from "./cap.ts";
 import { recordSent } from "./sent-log.ts";
 import { CLOUD_TOKEN_PLACEHOLDER, needsCloudCheck, postBlock, recordCloudAccepted, recordCloudRefused, recordFailedPost, recordRefusedToken, resolveApi, type Blocked } from "./auth.ts";
@@ -27,6 +27,8 @@ export type FwdApi = {
   addIdea(text: string): Promise<{ id: string }>;
   messagesInput(): Promise<AgentMessageInput>;
   answerMessage(a: AgentMessageAnswer): Promise<void>;
+  /** What the person typed for the sessions waiting on this computer (D-111). */
+  sessionMail(p: SessionMailPayload): Promise<SessionMail[]>;
   ideasInput(): Promise<IdeasInput>;
   placeIdeas(ideas: IdeaPlace[]): Promise<IdeasPlaced>;
   saveTopicCheck(r: TopicCheckResult): Promise<void>;
@@ -130,7 +132,7 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
   const honorBackoff = opts.honorBackoff ?? true;
   /** The one place a body leaves for fwdbuilder (besides connect): only the shapes in SentBodies, each kept in the sent log. */
   async function send<R extends SentRoute>(
-    target: { base: string; token: string | null }, path: R, body: SentBodies[R], timeoutMs: number,
+    target: { base: string; token: string | null }, path: R, body: SentBodies[R], timeoutMs: number, quiet = false,
   ): Promise<{ res: Response; text: string }> {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (target.token) headers.Authorization = `Bearer ${target.token}`;
@@ -147,11 +149,12 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
       });
       return { res, text: await res.text() };
     } catch (e) {
-      recordFailedPost();
+      if (!quiet) recordFailedPost();
       throw e;
     }
   }
-  async function post<R extends SentRoute>(path: R, body: SentBodies[R], timeoutMs = 30_000): Promise<unknown> {
+  /** `quiet`: asked every few seconds, so its failure doesn't pause the other posts. */
+  async function post<R extends SentRoute>(path: R, body: SentBodies[R], timeoutMs = 30_000, quiet = false): Promise<unknown> {
     const target = resolveApi(baseUrl);
     const blocked = postBlock(target, honorBackoff);
     if (blocked || !target.ok) throw new ApiUnavailable(blocked ?? "not-connected", target.ok ? undefined : target.detail);
@@ -164,11 +167,11 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
       }
       recordCloudAccepted(target.base);
     }
-    const { res, text } = await send(target, path, body, timeoutMs);
+    const { res, text } = await send(target, path, body, timeoutMs, quiet);
     if (!res.ok) {
       if (res.status === 401 && target.token === CLOUD_TOKEN_PLACEHOLDER) recordCloudRefused();
       else if (res.status === 401 && target.token) recordRefusedToken(target.base, target.token);
-      else if (serverTrouble(res.status) || res.status === 401) recordFailedPost();
+      else if (!quiet && (serverTrouble(res.status) || res.status === 401)) recordFailedPost();
       throw new ApiError(path, res.status, text);
     }
     return text ? JSON.parse(text) : undefined;
@@ -223,6 +226,11 @@ export function createApi(baseUrl?: string, opts: ApiOptions = {}): FwdApi {
     answerMessage: async (a) => {
       await post("/api/messages/answer", a, 10_000);
     },
+    // A server without the route (an older one) answers 404: nothing is there.
+    sessionMail: (p) => post("/api/sessions/mail", p, 10_000, true).then((r) => (r as { messages: SessionMail[] }).messages, (e: unknown) => {
+      if (e instanceof ApiError && e.status === 404) return [];
+      throw e;
+    }),
     addIdea: (text) => post("/api/ideas/add", { text }, 10_000) as Promise<{ id: string }>,
     // A server without the route (an older one) answers 404: nothing is due.
     ideasInput: () => post("/api/ideas/input", {}, 10_000).catch((e: unknown) => {

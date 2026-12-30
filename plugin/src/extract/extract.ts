@@ -7,7 +7,7 @@ import type { ExtractMode, RawExtraction } from "./prompt.ts";
 import { runClaude } from "./run-claude.ts";
 
 // Required string fields of each top-level list ("" = the list holds plain strings).
-const SHAPE: Record<Exclude<keyof RawExtraction, "design">, string[]> = {
+const SHAPE: Record<Exclude<keyof RawExtraction, "design" | "did">, string[]> = {
   items: ["title", "reason", "quote"],
   questions: ["text", "quote"],
   decisions: ["text", "why", "quote"],
@@ -38,6 +38,7 @@ function assertShape(raw: unknown): asserts raw is RawExtraction {
     if (f.replacesRef != null && typeof f.replacesRef !== "string") throw bad("findings.replacesRef");
     if (f.competitor != null && typeof f.competitor !== "string") throw bad("findings.competitor");
   }
+  if (r.did != null && typeof r.did !== "string") throw bad("did");
   if (r.design != null) {
     if (!Array.isArray(r.design)) throw bad("design");
     for (const d of r.design as Record<string, unknown>[]) {
@@ -171,5 +172,5 @@ export async function extractChunk(
     findings,
     design,
   };
-  return { records, dropped };
+  return { records, dropped, did: line(raw.did ?? "", 300) || null };
 }

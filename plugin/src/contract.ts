@@ -189,6 +189,8 @@ export type IngestPayload = {
     worktreePath: string | null;
     pluginVersion: string | null;
     transcriptRef: string;
+    /** What the session did lately, in a line or two (D-113). Older plugins don't send it. */
+    did?: string | null;
     startedAt: string;
     lastActivityAt: string;
     status: "idle" | "ended";
@@ -382,7 +384,9 @@ export type IdeasPlaced = {
  */
 export type AgentMessageInput = { due: false } | {
   due: true; id: string; text: string; now: string;
-  apps: { id: string; name: string; about: string | null }[];
+  /** The repo the person picked as their product agent (D-112); null: the built-in one. Older servers don't send it, nor the rules. */
+  repo?: { remote: string | null; path: string | null } | null;
+  apps: { id: string; name: string; about: string | null; rules?: string[] }[];
   items: { id: string; appId: string; title: string; place: "next" | "later"; state: string | null }[];
   /** Their own goals. */
   goals: { appId: string; text: string }[];
@@ -397,6 +401,12 @@ export type AgentMessageChange = { why: string } & (
   | { do: "add"; appId: string; title: string; now: boolean }
   | { do: "together"; itemIds: string[] });
 export type AgentMessageAnswer = { id: string; answer: string; plansDay: boolean; changes: AgentMessageChange[] };
+/**
+ * What this computer asks for its sessions that wait (D-111): their ids, the messages it already holds (`have`), and the ones a session
+ * took (`read`). The answer: what the person typed for them on the Sessions page.
+ */
+export type SessionMailPayload = { sessions: string[]; have: string[]; read: { id: string; at: string }[] };
+export type SessionMail = { id: string; externalId: string; text: string; /** When it was typed. */ at: string };
 /** The topic of each card Haiku looked at; null when none fits. */
 export type TopicCheckResult = { companyId?: string; items: { id: string; topic: string | null }[] };
 
@@ -539,6 +549,7 @@ export type SentBodies = {
   "/api/ideas/place": { ideas: IdeaPlace[] };
   "/api/messages/input": EmptyPayload;
   "/api/messages/answer": AgentMessageAnswer;
+  "/api/sessions/mail": SessionMailPayload;
   "/api/step-check/input": StepCheckInputPayload;
   "/api/step-check": StepCheckResult;
   "/api/task-clean/input": EmptyPayload;

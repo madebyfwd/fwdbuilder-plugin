@@ -7,6 +7,7 @@ import { changesRepo, needsStartReminder, startContext } from "../src/start-item
 import { hookCanPost, isCloudSession, pauseLeft } from "../src/auth.ts";
 import { afterUnsent } from "../src/signal-retry.ts";
 import { startReread } from "../src/reread.ts";
+import { turnStarts } from "../src/mailbox.ts";
 import { agentContext, promptAgent } from "../src/agent.ts";
 import { claimContext } from "../src/claim.ts";
 import { spawn } from "node:child_process";
@@ -34,6 +35,8 @@ async function main(): Promise<void> {
   try {
     const input = JSON.parse(await readStdin());
     event = input?.hook_event_name ?? "";
+    // The person writes here: what they type on the Sessions page waits for the next stop (D-111).
+    if (event === "UserPromptSubmit" || event === "SessionStart") turnStarts(input);
     // A scheduled run of an agent (D-084): always in the cloud. Told whatever happens to the signal; the command itself says when to stop.
     const agentId = event === "UserPromptSubmit" && isCloudSession() ? promptAgent(input.prompt) : null;
     if (agentId && isSessionId(input.session_id)) tell.push(agentContext(agentId, AGENT_COMMAND, input.session_id));

@@ -11,11 +11,13 @@ type HeadlessResult = { subtype?: string; is_error?: boolean; result?: string; s
  * The headless claude command line. `tools` are the only built-in tools the call can use (none by default, "")
  * and are pre-approved with --allowedTools; no MCP server is loaded (--strict-mcp-config without --mcp-config).
  */
-export function claudeArgs(schema: object, tools: string[] = []): string[] {
+export function claudeArgs(schema: object, tools: string[] = [], repo = false): string[] {
   const list = tools.join(",");
   return [
     "-p", "--model", MODEL, "--no-session-persistence", "--tools", list,
     ...(tools.length ? ["--allowedTools", list] : []),
+    // In a repo, its CLAUDE.md is read; its hooks are for the person's own sessions.
+    ...(repo ? ["--settings", JSON.stringify({ disableAllHooks: true })] : []),
     "--strict-mcp-config", "--output-format", "json", "--json-schema", JSON.stringify(schema),
   ];
 }
@@ -34,10 +36,10 @@ export function claudeNotFound(platform: NodeJS.Platform = process.platform): st
 /** One headless Haiku call on the person's own login. No tools unless asked, no saved session, prompt on stdin. */
 export const runClaude: ClaudeRunner = (prompt, schema, opts = {}) =>
   new Promise((resolve, reject) => {
-    const args = claudeArgs(schema, opts.tools);
+    const args = claudeArgs(schema, opts.tools, !!opts.repo);
     const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
     const child = spawn("claude", args, {
-      cwd: tmpdir(),
+      cwd: opts.repo ?? tmpdir(),
       env: { ...process.env, FWDBUILDER_EXTRACTING: "1" },
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,

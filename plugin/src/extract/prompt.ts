@@ -1,7 +1,7 @@
 import type { Chunk } from "../chunk.ts";
 import type { ContextResponse, DesignRecord, ExtractedRecords } from "../contract.ts";
 
-export const PROMPT_VERSION = "v9";
+export const PROMPT_VERSION = "v10";
 export const MODEL = "haiku";
 
 export type ExtractMode = "all" | "knowledge" | "design";
@@ -13,6 +13,8 @@ export type RawFinding = {
 };
 
 export type RawExtraction = Omit<ExtractedRecords, "closedItems" | "answeredQuestions" | "workingOnItemIds" | "findings" | "design"> & {
+  /** What the stretch did, for the Sessions page (D-113); a runner from before prompt v10 sends none. */
+  did?: string;
   design?: DesignRecord[]; // a runner from before prompt v6 sends none
   findings: RawFinding[];
   closedItems: { ref: string; quote: string }[];
@@ -53,6 +55,7 @@ export const EXTRACTION_SCHEMA: object = obj({
     kind: { enum: ["logo", "colour", "font", "board"] },
     label: str, value: str, repoPath: { type: ["string", "null"] }, quote: str,
   })),
+  did: str,
 });
 
 const RULES = `You read one stretch of a Claude Code session (a person working with an AI coding assistant) and pull out the few things worth keeping on the app's shared to-do list. The person reading the list is busy: a noisy list is a failure even when each entry is accurate. Most stretches contain nothing worth keeping; returning empty lists is the normal, correct answer.
@@ -105,13 +108,15 @@ design: the app's look, only what was decided (chosen, approved, adopted), never
 - kind "logo": value is the repo path from a "[file written: <path>]" line for the logo file, and repoPath is the same path. kind "colour": value is the colour as #rrggbb (six hex digits), repoPath null. kind "font": value is the font name, repoPath null. kind "board": value is the http(s) link of a moodboard or inspiration board, repoPath null.
 - label: a short name such as "primary", "mark on dark", "headings", "body". Prefer 0 to 4 design records per stretch; leave the list empty when nothing was decided.
 
+did: what this stretch did and where the work stands at its end, for the person who has several sessions open and forgot what this one was about. One or two short sentences, under 200 characters in all, in the language of the conversation. Start with the result ("The homepage opens on real results. The review found one wrong link, fixed."). Say what was made, changed or found, as plain facts: like a line in a list of changes. Never mention the assistant, the user or a question: write "A poem about a kite is written.", not "The assistant wrote a poem and asked if it should be longer." Only what the transcript shows, never a guess or a promise. No file names, no code, no names of people. "" when nothing was done. It is not a record and needs no quote.
+
 Every record needs quote: an exact, contiguous copy of the transcript text it came from, character for character, under 300 characters. Do not paraphrase, shorten with "...", join two places, or add the "[user]"/"[assistant]" labels. A record whose quote is not found in the transcript is thrown away.
 
 Write titles, reasons and text in plain language. Never copy secrets, keys, passwords or email addresses into any field.`;
 
-const DESIGN_ONLY = `Return only design records in this run. Leave items, questions, decisions, closedItems, answeredQuestions, workingOnRefs and findings as empty lists, whatever the transcript contains.`;
+const DESIGN_ONLY = `Return only design records in this run. Leave did as "", and items, questions, decisions, closedItems, answeredQuestions, workingOnRefs and findings as empty lists, whatever the transcript contains.`;
 
-const KNOWLEDGE_ONLY = `Return only findings in this run. Leave items, questions, decisions, closedItems, answeredQuestions, workingOnRefs and design as empty lists, whatever the transcript contains.`;
+const KNOWLEDGE_ONLY = `Return only findings in this run. Leave did as "", and items, questions, decisions, closedItems, answeredQuestions, workingOnRefs and design as empty lists, whatever the transcript contains.`;
 
 function refList<T>(rows: T[], prefix: string, label: (row: T) => string, idOf: (row: T) => string, refs: Map<string, string>) {
   if (!rows.length) return "(none)";

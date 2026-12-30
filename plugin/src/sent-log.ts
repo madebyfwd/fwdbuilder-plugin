@@ -15,6 +15,7 @@ const LONG = 2048;
 const HEAD = 200;
 let limits = { ...DEFAULTS };
 let lastStamp = 0;
+let lastMail = "";
 
 /** Test seam: other limits (unset ones keep their default); null puts the defaults back. */
 export function setSentLimits(next: Partial<typeof DEFAULTS> | null): void {
@@ -79,6 +80,12 @@ function prune(dir: string): void {
  * a post never fails because its copy couldn't be written.
  */
 export function recordSent(route: string, body: unknown, secrets: (string | null | undefined)[] = []): void {
+  // Asked every few seconds while a session waits: the same question again isn't kept, or nothing else would be.
+  if (route === "/api/sessions/mail") {
+    const said = JSON.stringify(body);
+    if (said === lastMail) return;
+    lastMail = said;
+  }
   try {
     let saved: string | null = null;
     try {

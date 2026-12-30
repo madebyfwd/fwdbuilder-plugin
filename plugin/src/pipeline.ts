@@ -81,7 +81,7 @@ async function runPass(file: SessionFile, deps: PipelineDeps, touch: () => void,
     rememberRepo(placement);
     if (placement.repoRoot && !result.repoRoots.includes(placement.repoRoot)) result.repoRoots.push(placement.repoRoot);
     const context = await deps.api.context(placement);
-    const { records, dropped } = await deps.adapter.extract(chunk, context, deps.runner, mode);
+    const { records, dropped, did } = await deps.adapter.extract(chunk, context, deps.runner, mode);
     const design = (records.design ?? []).flatMap((d) => {
       const rel = relativizeLogo(d, placement.repoRoot);
       return rel ? [stripMachinePaths(attachBrandFile(rel, placement.repoRoot), placement.repoRoot)] : [];
@@ -95,6 +95,7 @@ async function runPass(file: SessionFile, deps: PipelineDeps, touch: () => void,
         worktreePath: null,
         pluginVersion: pluginVersion(),
         transcriptRef: file.path,
+        ...(did ? { did: stripHomePaths(did) } : {}),
         startedAt,
         lastActivityAt:
           [...chunk.turns].reverse().find((t) => t.timestamp)?.timestamp ?? new Date(file.mtimeMs).toISOString(),

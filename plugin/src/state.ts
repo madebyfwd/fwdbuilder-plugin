@@ -64,9 +64,10 @@ export function clearCheckpoints(ns?: string): void {
 
 /**
  * Runs fn under locks/<key>.lock. Returns "locked" if another run holds a fresh lock. fn gets touch() to
- * refresh the lock between chunks so a long run is never mistaken for a stale one.
+ * refresh the lock between chunks so a long run is never mistaken for a stale one; it answers false once another run took the lock
+ * (the computer slept past STALE_MS).
  */
-export async function withLock<T>(key: string, fn: (touch: () => void) => Promise<T>): Promise<T | "locked"> {
+export async function withLock<T>(key: string, fn: (touch: () => boolean) => Promise<T>): Promise<T | "locked"> {
   const dir = path.join(fwdHome(), "locks");
   ensurePrivateDir(dir);
   const lock = path.join(dir, `${key.replace(/[^A-Za-z0-9._-]/g, "_")}.lock`);
@@ -119,10 +120,12 @@ export async function withLock<T>(key: string, fn: (touch: () => void) => Promis
   }
   try {
     return await fn(() => {
+      if (!ours()) return false;
       try {
         const now = new Date();
         fs.utimesSync(lock, now, now);
       } catch {}
+      return true;
     });
   } finally {
     if (ours()) fs.rmSync(lock, { force: true });
