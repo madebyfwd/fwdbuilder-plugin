@@ -46,6 +46,8 @@ Every task you build is a roadmap item. Just before your first change for a task
 
 An item is done when it is live and someone saw it work, not when the code is finished. Use the progress command start-item prints: `built` when it is finished, `live` when it is on the live site or released (never for a staging or preview site), `seen` with what was seen working there. Say `seen` only for something you or the person really saw. When the work waits on something, say the next step with `next person` or `next session`.
 
+**Finish with a pull request.** Work on a branch and open a pull request instead of pushing to the live branch, then say `built` with `--pr` and its address. fwdbuilder has it reviewed when reviews are on for that app, and the person puts it live with one yes. If the review asks for changes, make them on the same branch. Don't merge it yourself. Push straight to the live branch only when the person says so for this change (a typo, a small text), or when this repo's own instructions say to. When no pull request can be made (no GitHub, no sign-in), go on as the repo does and tell the person. Opening a pull request still follows the repo's rules: where it says to push only when asked, ask once.
+
 When the same thing is needed on the person's other sites too, say so once it works here, with `next person`: "Confirm the list of other sites". They choose them on the item in fwdbuilder; don't add the items one by one.
 
 ## Asking another session

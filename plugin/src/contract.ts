@@ -88,8 +88,9 @@ export type StartItemResult =
   | { started: false; reason: "similar"; matches: { id: string; title: string }[] };
 
 /** How far the session's roadmap item has got (D-099). `text`: what was seen, how we'll know it works, or the next step; `owner`: who that step is for. */
-export type ProgressPayload = { externalId: string; what: "built" | "live" | "seen" | "proof" | "next"; text: string | null; owner: "person" | "session" | null; /** The item start-item gave; without it, the one the session took last. */ itemId: string | null };
-export type ProgressResult = { ok: true; title: string; stage: Stage; proof: string | null } | { ok: false; reason: "no_session" | "no_item" };
+export type ProgressPayload = { externalId: string; what: "built" | "live" | "seen" | "proof" | "next"; text: string | null; owner: "person" | "session" | null; /** The item start-item gave; without it, the one the session took last. */ itemId: string | null; /** With "built": its pull request, so it is reviewed (D-116). */ prUrl?: string };
+/** `pr`: whether the pull request was noted; false: it isn't in one of the app's repos. Older servers don't say. */
+export type ProgressResult = { ok: true; title: string; stage: Stage; proof: string | null; pr?: boolean } | { ok: false; reason: "no_session" | "no_item" };
 
 /** An agent's session (D-084) asks for its item: the scheduled task's prompt named the agent. */
 /** `canCheck`: this plugin knows the first check (D-086). An older one is told there is nothing to do until its owner has said yes. */
@@ -391,6 +392,8 @@ export type AgentMessageInput = { due: false } | {
   /** Their own goals. */
   goals: { appId: string; text: string }[];
   today: string[];
+  /** The person's own sessions of late and what each did (D-115), newest first; `open`: a message reaches it. Older servers don't send them. */
+  sessions?: { id: string; appId: string; name: string; did: string | null; on: string[]; last: string; open: boolean }[];
   before: { text: string; answer: string; changes: "made" | "not made" | "none" }[];
 };
 /** One change it proposes. Nothing changes until the person says yes; fwdbuilder checks each id again. */
@@ -399,7 +402,9 @@ export type AgentMessageChange = { why: string } & (
   | { do: "next"; itemId: string; beforeId: string | null }
   | { do: "rename"; itemId: string; title: string }
   | { do: "add"; appId: string; title: string; now: boolean }
-  | { do: "together"; itemIds: string[] });
+  | { do: "together"; itemIds: string[] }
+  /** A message to one of their sessions (D-115), sent word for word after the yes. */
+  | { do: "tell"; sessionId: string; text: string });
 export type AgentMessageAnswer = { id: string; answer: string; plansDay: boolean; changes: AgentMessageChange[] };
 /**
  * What this computer asks for its sessions that wait (D-111): their ids, the messages it already holds (`have`), and the ones a session
