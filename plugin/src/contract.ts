@@ -387,8 +387,9 @@ export type AgentMessageInput = { due: false } | {
   due: true; id: string; text: string; now: string;
   /** The repo the person picked as their product agent (D-112); null: the built-in one. Older servers don't send it, nor the rules. */
   repo?: { remote: string | null; path: string | null } | null;
-  apps: { id: string; name: string; about: string | null; rules?: string[] }[];
-  items: { id: string; appId: string; title: string; place: "next" | "later"; state: string | null }[];
+  apps: { id: string; name: string; about: string | null; /** What the person wants for it (D-119); older servers don't send it. */ goal?: string | null; rules?: string[] }[];
+  /** `why`: its reason on the roadmap (D-118); older servers don't send it. */
+  items: { id: string; appId: string; title: string; place: "next" | "later"; state: string | null; why?: string | null }[];
   /** Their own goals. */
   goals: { appId: string; text: string }[];
   today: string[];
@@ -399,6 +400,8 @@ export type AgentMessageInput = { due: false } | {
 /** One change it proposes. Nothing changes until the person says yes; fwdbuilder checks each id again. */
 export type AgentMessageChange = { why: string } & (
   | { do: "today" | "later" | "drop"; itemId: string }
+  /** "Agent can build it" (D-118): an agent builds it without asking again, and stops at a pull request. */
+  | { do: "build"; itemId: string }
   | { do: "next"; itemId: string; beforeId: string | null }
   | { do: "rename"; itemId: string; title: string }
   | { do: "add"; appId: string; title: string; now: boolean }
@@ -442,6 +445,8 @@ export type TaskClean = { asOf: string; found: TaskFound[]; care: string[]; chec
 export type KnowledgeToc = {
   appName: string; topics: { topic: string; old: boolean }[]; moreTopics: number;
   competitors: number; brand: boolean; decisions: number;
+  /** What the person wants for the app, in their words (D-119); older servers don't send it. */
+  goal?: string | null;
 } | null;
 export type KnowledgeKind = "research" | "competitors" | "design" | "decisions";
 export type KnowledgeDetails = { appName: string; kind: KnowledgeKind; markdown: string } | null;

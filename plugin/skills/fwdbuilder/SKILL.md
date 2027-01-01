@@ -58,9 +58,10 @@ When you need to know something another of the person's sessions is working on (
 
 When you would ask the user to choose and the choice is reversible, don't stop. Pick what fits the app's brief, its logged decisions and the agreed plan best. Record it as a decision marked "decided by agent (can be reversed)", with the options and the reason (**Decided (by agent, can be reversed):** <what>, because <why>; options: <the others>). Tell the user in one line, then continue.
 
-- **Reversible, decide yourself:** A-or-B approaches; libraries and technical details inside the current architecture; names, labels and wording not yet published; layout and visual details; starting the next step of a plan the user agreed to; small additions that fit the current item.
+- **Reversible, decide yourself:** A-or-B approaches; libraries and technical details inside the current architecture; names, labels and wording not yet published; layout and visual details; starting the next step of a plan the user agreed to; small additions that fit the current item; research, read-only checks and drafts; fixing what you just built; messages only the person themselves gets.
 - **Reversible means cheap to undo:** a small change later puts it back. If undoing it would mean redoing a lot of work, migrating data, or changing what other people already use, ask.
 - **Always stop and ask:** spending money or billing; sending or publishing to real people; deleting data, irreversible migrations, force pushes; auth, payments, security, secrets; changing the brief or reversing a logged decision; deploying to production or pushing to main; anything legal or speaking for the user.
 - **Unsure which side a choice is on:** ask.
+- **One part needs the person:** finish the rest first, then ask once.
 
 To refresh the Shipped view now, run `npm run sync` from the fwdbuilder repo.
