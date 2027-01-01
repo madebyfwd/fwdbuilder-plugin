@@ -36,7 +36,7 @@ async function main(): Promise<void> {
     const input = JSON.parse(await readStdin());
     event = input?.hook_event_name ?? "";
     // The person writes here: what they type on the Sessions page waits for the next stop (D-111).
-    if (event === "UserPromptSubmit" || event === "SessionStart") turnStarts(input);
+    if (event === "UserPromptSubmit") turnStarts(input);
     // A scheduled run of an agent (D-084): always in the cloud. Told whatever happens to the signal; the command itself says when to stop.
     const agentId = event === "UserPromptSubmit" && isCloudSession() ? promptAgent(input.prompt) : null;
     if (agentId && isSessionId(input.session_id)) tell.push(agentContext(agentId, AGENT_COMMAND, input.session_id));

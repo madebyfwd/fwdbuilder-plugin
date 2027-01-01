@@ -39,20 +39,36 @@ export function stopWaiting(sessionId: unknown): void {
   try { if (isSessionId(sessionId)) fs.rmSync(path.join(boxOf(sessionId), "waiting"), { force: true }); } catch { /* the waiter also stops with Claude Code */ }
 }
 
-/** Someone typed in the terminal, or Claude Code started again: its waiter stops, and it can be woken again. Never throws. */
+/** Someone typed in the terminal, or the session was opened or closed: its waiter stops, and it can be woken again. Never throws. */
 export function typedHere(sessionId: unknown): void {
   stopWaiting(sessionId);
   try { if (isSessionId(sessionId)) fs.rmSync(path.join(boxOf(sessionId), "wakes"), { force: true }); } catch { /* counted on */ }
 }
 
 /** A turn starts. One that a hook or a finished background task started comes as a prompt too, but nobody typed: the wake-ups count on. */
-export function turnStarts(input: { hook_event_name?: string; session_id?: unknown; prompt?: unknown; source?: unknown }): void {
-  const typed = input.hook_event_name === "SessionStart" ? input.source !== "compact" : !String(input.prompt ?? "").trimStart().startsWith("<task-notification>");
+export function turnStarts(input: { session_id?: unknown; prompt?: unknown }): void {
+  const typed = !String(input.prompt ?? "").trimStart().startsWith("<task-notification>");
   (typed ? typedHere : stopWaiting)(input.session_id);
 }
 
-/** The session ended: what it didn't read isn't for whoever resumes it later. Never throws. */
-export function closeMailbox(sessionId: unknown): void {
+/**
+ * For the waiter's hook: the session stopped, or was just opened (D-121), so what was left from before goes first. Null when it must not
+ * wait. Compacting comes as a start too: a waiter that is there stays, and in the middle of a turn none is needed.
+ */
+export function startMailbox(input: { hook_event_name?: string; session_id: string; source?: unknown }): { box: string; mark: string } | null {
+  if (input.hook_event_name === "SessionStart") {
+    if (input.source === "compact") return null;
+    closeMailbox(input.session_id);
+  }
+  return openMailbox(input.session_id);
+}
+
+/**
+ * The session ended: what it didn't read isn't for whoever resumes it later. The end is handled in the background, so with `at`, when it
+ * ended, a session that was opened again since keeps its new waiter. Never throws.
+ */
+export function closeMailbox(sessionId: unknown, at?: string): void {
+  if (at && isSessionId(sessionId)) try { if (fs.statSync(path.join(boxOf(sessionId), "waiting")).mtimeMs > Date.parse(at)) return; } catch { /* nothing waits */ }
   typedHere(sessionId);
   if (isSessionId(sessionId)) for (const f of safeList(boxOf(sessionId))) if (f.endsWith(".msg")) try { fs.rmSync(path.join(boxOf(sessionId), f), { force: true }); } catch { /* it expires */ }
 }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Waits, next to a session that stopped, for a message the person types on fwdbuilder's Sessions page (D-111). Claude Code runs it in the
+# Waits, next to a session that stopped or was just opened, for a message the person types on fwdbuilder's Sessions page (D-111). Claude Code runs it in the
 # background (asyncRewake): exit 2 wakes the session with what is on stderr. Plain sh, so a session left open all day costs next to nothing.
 # Only in a session a person has open: `claude -p` would wait for it, and a cloud computer sleeps.
 [ "$CLAUDE_CODE_ENTRYPOINT" = "cli" ] || exit 0

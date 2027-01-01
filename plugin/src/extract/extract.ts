@@ -172,5 +172,5 @@ export async function extractChunk(
     findings,
     design,
   };
-  return { records, dropped, did: line(raw.did ?? "", 300) || null };
+  return { records, dropped, did: /[\p{L}\p{N}]/u.test(raw.did ?? "") ? line(raw.did!, 300) || null : null };
 }
